@@ -74,3 +74,44 @@ test("GuessTheAudio ignores injected heading CSS and preserves member rank badge
     ),
   );
 });
+
+test("GuessTheAudio uses local calendar days at midnight and DST transitions", () => {
+  const timezone = process.env.TZ;
+  try {
+    for (const zone of ["America/New_York", "Europe/Berlin"])
+      for (const [month, date] of [
+        [2, 8],
+        [2, 29],
+        [9, 25],
+        [10, 1],
+      ]) {
+        process.env.TZ = zone;
+        for (const hour of [0, 1, 12, 23]) {
+          const now = new Date(2026, month, date, hour);
+          const day = Math.ceil(
+            (now.getTime() - new Date(2023, 4, 4).getTime()) / 86400000,
+          );
+          const r = read(audioPage(2, "won", day), now)!;
+          assert.equal(
+            r?.complete,
+            true,
+            `${zone}: ${month + 1}/${date} ${hour}:00`,
+          );
+          assert.equal(r.puzzleId, `guesstheaudio:${day}`);
+        }
+      }
+  } finally {
+    if (timezone === undefined) delete process.env.TZ;
+    else process.env.TZ = timezone;
+  }
+});
+
+test("GuessTheAudio keeps rank, member badges and plain-link preference", () => {
+  const f = audioPage(2, "won");
+  for (let i = 1; i <= 4; i++) f.storage[`${i}_gamestate`] = "win";
+  f.storage.linkToPuzzleToggle = "false";
+  f.html += '<button class="setting-btn"><svg stroke="green"></svg></button>';
+  assert(
+    read(f)?.shareText?.endsWith("🕹️#TuneEnthusiast🕹️\nGuessTheAudio.com"),
+  );
+});

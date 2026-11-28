@@ -1,39 +1,158 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="keycap">
   <head>
     <meta charset="utf-8" />
     <title>Gauntlet Run</title>
+    <script src="theme-init.js"></script>
     <link rel="stylesheet" href="dashboard.css" />
   </head>
   <body class="popup">
     <main>
-      <a
-        id="update-link"
-        class="update-notice"
-        target="_blank"
-        rel="noopener noreferrer"
+      <div id="update-banner" class="update-banner" hidden>
+        <span id="update-text">Update available</span>
+        <span class="update-links">
+          <a id="update-download" target="_blank" rel="noopener noreferrer" hidden
+            >Download ZIP</a
+          >
+          <a id="update-link" target="_blank" rel="noopener noreferrer" hidden
+            >⬆ Update extension</a
+          >
+        </span>
+      </div>
+
+      <header id="popup-tabs" class="popup-head-bar">
+        <div class="brand">
+          <span class="brand-mark">10</span>
+          <span>Gauntlet Run</span>
+        </div>
+        <div class="seg" role="tablist" aria-label="Popup views">
+          <button
+            id="tab-run"
+            type="button"
+            role="tab"
+            class="active"
+            aria-selected="true"
+            aria-controls="view-run"
+          >
+            Run
+          </button>
+          <button
+            id="tab-settings"
+            type="button"
+            role="tab"
+            tabindex="-1"
+            aria-selected="false"
+            aria-controls="view-settings"
+          >
+            Settings
+          </button>
+        </div>
+      </header>
+
+      <!-- State 2: Saving result & automatically opening next game -->
+      <section id="view-transition" class="transition-card" hidden>
+        <span class="transition-eyebrow">Saving result</span>
+        <h2 id="transition-title">Wait — saving result…</h2>
+        <p id="transition-next" class="transition-next"></p>
+        <div class="transition-bar" aria-hidden="true"></div>
+        <div class="transition-metrics">
+          <span id="transition-score" aria-live="polite"></span>
+          <span id="transition-elapsed"></span>
+        </div>
+        <p class="transition-note">
+          Closes automatically once the next game opens.
+        </p>
+      </section>
+
+      <!-- State 1 (Live / Idle / Paused) & State 3 (Finished Results) -->
+      <section id="view-run" role="tabpanel" aria-labelledby="tab-run">
+        <div class="run-header">
+          <div class="rh-top">
+            <span class="status-pill">
+              <span id="status-led" class="led" aria-hidden="true"></span>
+              <span id="run-title">Ready to play</span>
+            </span>
+            <span id="run-date" class="mono"></span>
+          </div>
+          <div class="rh-main">
+            <div id="elapsed" class="clock-big">00:00</div>
+            <div class="rh-stats">
+              <div>Score<b id="score-val">0</b></div>
+              <div>Done<b id="solved-val">0/10</b></div>
+            </div>
+          </div>
+          <div class="rh-sub">
+            <span id="now-playing">Start a run to begin today's gauntlet</span>
+            <span id="now-clock" class="mono"></span>
+          </div>
+        </div>
+
+        <div id="pause-banner" class="banner-msg warn" hidden></div>
+        <div id="action-error" class="banner-msg err" role="alert" hidden></div>
+
+        <div id="game-list" class="game-grid"></div>
+
+        <div class="action-bar">
+          <!-- Live / Paused controls -->
+          <div id="controls-live" hidden>
+            <div id="transport-row" class="action-row">
+              <button id="pause" type="button" class="btn">Pause</button>
+              <button id="next" type="button" class="btn dark">Next game</button>
+              <button id="stop-ask" type="button" class="btn danger">
+                End run
+              </button>
+            </div>
+            <div id="stop-confirm" class="confirm-bar" hidden>
+              <span id="stop-confirm-text">End this run now?</span>
+              <button id="stop" type="button" class="btn danger armed sm">
+                End
+              </button>
+              <button id="stop-cancel" type="button" class="btn sm">Keep</button>
+            </div>
+          </div>
+
+          <!-- Idle / Finished controls -->
+          <div id="controls-idle">
+            <button id="start" type="button" class="btn primary big">
+              Start run
+            </button>
+          </div>
+
+          <!-- Shown only when run is finished -->
+          <div id="controls-share" class="action-row" hidden>
+            <button id="copy" type="button" class="btn dark" disabled>
+              Copy summary
+            </button>
+            <button id="copy-image" type="button" class="btn" disabled>
+              Copy spoiler image
+            </button>
+          </div>
+        </div>
+
+        <footer class="popup-foot">
+          <span id="copy-status" class="toast-msg" role="status"></span>
+          <button id="dashboard" type="button" class="lnk">
+            History &amp; boards
+          </button>
+        </footer>
+      </section>
+
+      <!-- In-Popup Settings (Theme, Lineup, Completion, Updates) -->
+      <section
+        id="view-settings"
+        class="settings-section"
+        role="tabpanel"
+        aria-labelledby="tab-settings"
         hidden
-        >⬆ Update extension</a
       >
-      <h2 id="run-title">Gauntlet Run</h2>
-      <p id="elapsed"></p>
-      <p id="score" aria-live="polite"></p>
-      <div class="actions">
-        <button id="copy" disabled>Copy gauntlet run results</button>
-        <button id="copy-image" class="secondary" disabled>
-          Copy gauntlet image run results
-        </button>
-      </div>
-      <p id="copy-status" role="status"></p>
-      <div class="actions">
-        <button id="start">Start run</button><button id="next">Next game</button
-        ><button id="pause">Pause</button>
-      </div>
-      <p id="error" role="status"></p>
-      <div id="game-list"></div>
-      <button id="dashboard" class="secondary">
-        Lineup, history &amp; sharing
-      </button>
+        <div id="popup-settings-root" class="settings-root"></div>
+        <div class="popup-foot">
+          <span id="settings-status" class="toast-msg" role="status"></span>
+          <button id="dashboard-from-settings" type="button" class="lnk">
+            Open full dashboard
+          </button>
+        </div>
+      </section>
     </main>
     <script src="popup.js"></script>
   </body>

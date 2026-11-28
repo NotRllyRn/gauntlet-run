@@ -10,7 +10,7 @@ test("compact daily share uses one header, colored point rows, and no native gri
     ["wordle", "globle", "krillion"],
     false,
     games,
-    Date.UTC(2026, 9, 30),
+    new Date(2026, 9, 30, 12).getTime(),
   );
   run.clock.totalMs = 950000;
   run.games.wordle.result = {
@@ -41,7 +41,12 @@ test("compact daily share uses one header, colored point rows, and no native gri
 });
 
 test("image header includes score and omits spoiler and status labels", async () => {
-  const run = newRun(["wordle"], false, games, Date.UTC(2026, 9, 30));
+  const run = newRun(
+    ["wordle"],
+    false,
+    games,
+    new Date(2026, 9, 30, 12).getTime(),
+  );
   const drawn: string[] = [];
   const original = globalThis.document;
   const context = {
@@ -65,5 +70,67 @@ test("image header includes score and omits spoiler and status labels", async ()
     assert(!drawn.join(" ").includes("running"));
   } finally {
     globalThis.document = original;
+  }
+});
+
+test("share header follows local date on both sides of UTC midnight", () => {
+  const timezone = process.env.TZ;
+  try {
+    const run = newRun(["wordle"], false, games, Date.UTC(2026, 9, 30, 0, 30));
+    process.env.TZ = "America/Los_Angeles";
+    assert(shareHeader(run).includes("Oct 29 26"));
+    process.env.TZ = "Asia/Tokyo";
+    run.createdAt = Date.UTC(2026, 9, 30, 23, 30);
+    assert(shareHeader(run).includes("Oct 31 26"));
+  } finally {
+    if (timezone === undefined) delete process.env.TZ;
+    else process.env.TZ = timezone;
+  }
+});
+
+test("a corrupt screenshot leaves a fallback and later tiles still render", async () => {
+  const run = newRun(["wordle", "globle"], false, games, 0);
+  run.games.wordle.screenshotKey = "bad";
+  run.games.globle.screenshotKey = "good";
+  const drawn: string[] = [],
+    images: string[] = [];
+  const originalDocument = globalThis.document,
+    originalImage = globalThis.Image;
+  const context = {
+    fillRect() {},
+    fillText(text: string) {
+      drawn.push(text);
+    },
+    drawImage(image: { src: string }) {
+      images.push(image.src);
+    },
+  };
+  globalThis.document = {
+    createElement: () => ({
+      getContext: () => context,
+      toBlob: (callback: (blob: Blob) => void) =>
+        callback(new Blob(["png"], { type: "image/png" })),
+    }),
+  } as unknown as Document;
+  globalThis.Image = class {
+    src = "";
+    width = 100;
+    height = 100;
+    async decode() {
+      if (this.src === "broken") throw new Error("Corrupt PNG");
+    }
+  } as unknown as typeof Image;
+  try {
+    const blob = await spoilerImage(
+      run,
+      { bad: "broken", good: "valid" },
+      games.slice(0, 2),
+    );
+    assert.equal(blob.type, "image/png");
+    assert(drawn.includes("Screenshot unavailable"));
+    assert.deepEqual(images, ["valid"]);
+  } finally {
+    globalThis.document = originalDocument;
+    globalThis.Image = originalImage;
   }
 });

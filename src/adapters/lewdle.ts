@@ -1,11 +1,18 @@
 import type { Adapter } from "../types";
 import { readJSON } from "../utils";
+// Lewdle's observed save has no puzzle date. Keep each document on its first
+// observed day; after the 04:00 UTC reset, require a reload before capturing.
+// Documents are independent, so fixtures and tabs never share a puzzle identity.
+const pageDays = new WeakMap<Document, number>();
+export const lewdleDay = (now: Date): number =>
+  Math.floor((now.getTime() / 1000 - 1642564800) / 86400) + 1;
 export const lewdle: Adapter = {
   captureBackground: true,
   boardSelector: ".testBoardWrapper",
   overlays: ".testOverlayBG, .grippy-host",
   // The stats modal makes the game itself transparent. Restore it only for capture.
   revealSelector: ".testMain",
+  isStale: (loadedAt, now) => lewdleDay(loadedAt) !== lewdleDay(now),
   read(doc, storage, now) {
     const rows = [...doc.querySelectorAll(".testBoardWrapper .testBoardRow")];
     if (rows.length !== 6) return null;
@@ -45,13 +52,16 @@ export const lewdle: Adapter = {
         .join("");
       if (shown !== words[i]) return null;
     }
-    const day = Math.floor((now.getTime() / 1000 - 1642564800) / 86400) + 1;
+    const day = lewdleDay(now);
+    const initialDay = pageDays.get(doc);
+    if (initialDay !== undefined && initialDay !== day) return null;
+    pageDays.set(doc, day);
     const base = {
       game: "lewdle",
       puzzleId: `lewdle:${day}`,
       complete: false,
       progress: count,
-      checkpoint: { words: words.slice(0, count), highlights: settled },
+      checkpoint: { highlights: settled },
     };
     if (!complete) return base;
     const won = state === "won";

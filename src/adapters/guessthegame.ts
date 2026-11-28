@@ -1,4 +1,5 @@
 import type { Adapter } from "../types";
+import { nativePuzzleDay, guessTheShare } from "./guessthe-common";
 const ranks: [number, string][] = [
   [0, "Rookie Guesser"],
   [5, "Gamer"],
@@ -30,7 +31,6 @@ const ranks: [number, string][] = [
 export const guessthegame: Adapter = {
   captureBackground: true,
   boardSelector: ".current-game",
-  resultSelector: ".current-game .result",
   overlays:
     '.current-game .result, .current-game .footer, .modal, [role="dialog"], .fs-sticky-footer',
   read(doc, storage, now) {
@@ -38,9 +38,7 @@ export const guessthegame: Adapter = {
     const id = board
       ?.querySelector(".current-game-number")
       ?.textContent?.match(/^Game #(\d+)/)?.[1];
-    const today = Math.ceil(
-      (now.getTime() - new Date(2022, 4, 15).getTime()) / 86400000,
-    );
+    const today = nativePuzzleDay(now, 2022, 4, 15);
     if (!id || Number(id) !== today || !board?.querySelector(".Screenshots"))
       return null;
     const state = storage.getItem(`${id}_gamestate`);
@@ -62,7 +60,7 @@ export const guessthegame: Adapter = {
       puzzleId: `guessthegame:${id}`,
       progress: count,
       complete: false,
-      checkpoint: { guesses },
+      checkpoint: { guesses: count },
     };
     const panel = board.querySelector(".result");
     const answer = panel?.querySelector(".answer span")?.textContent?.trim();
@@ -81,31 +79,20 @@ export const guessthegame: Adapter = {
       storage.getItem(`${id}_guess${i + 1}_f`),
     );
     if (flags.some((f) => f !== "true" && f !== "false")) return base;
-    const enabled = (key: string) => storage.getItem(key) !== "false";
-    let wins = 0;
-    for (let n = 1; n <= today; n++)
-      if (storage.getItem(`${n}_gamestate`) === "win") wins++;
-    const rank = ranks
-      .filter(([n]) => wins >= n)
-      .at(-1)![1]
-      .replaceAll(" ", "");
     const member = storage.getItem("user_hint");
-    // Membership changes native rank decoration; retain no account data.
-    const badge = member && member !== "null" ? "🕹️" : "";
-    const grid = Array.from({ length: 6 }, (_, i) =>
-      i >= count
-        ? "⬜"
-        : won && i === count - 1
-          ? "🟩"
-          : enabled("franchiseToggle") && flags[i] === "true"
-            ? "🟨"
-            : "🟥",
-    ).join(" ");
-    const url = enabled("linkToPuzzleToggle")
-      ? `https://GuessThe.Game/p/${id}`
-      : "GuessThe.Game";
-    const shareText =
-      `#GuessTheGame #${id}\n\n🎮 ${grid}\n\n${enabled("rankToggle") ? `${badge}#${rank}${badge}\n` : ""}${enabled("shareLinkToggle") ? url : ""}`.trimEnd();
+    const shareText = guessTheShare({
+      storage,
+      day: today,
+      name: "GuessTheGame",
+      icon: "🎮",
+      domain: "GuessThe.Game",
+      ranks,
+      won,
+      count,
+      feedback: flags.map((flag) => flag === "true"),
+      // Keep native rank decoration without retaining account data.
+      member: !!member && member !== "null",
+    });
     return {
       ...base,
       complete: true,

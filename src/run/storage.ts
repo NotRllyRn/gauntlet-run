@@ -1,6 +1,6 @@
 import { api } from "../browser/api";
-import type { Run, Result, Json } from "../types";
-import { emptyProgress, recover } from "./engine";
+import type { Run, Result, Json, Settings } from "../types";
+import { emptyProgress, isFromPreviousDay, recover } from "./engine";
 interface LegacyRun {
   version?: number;
   id: string;
@@ -71,30 +71,78 @@ export async function loadRun(): Promise<Run | null> {
       .activeRun || null
   );
 }
+export async function clearActiveRun(): Promise<void> {
+  await api.storage.local.remove("activeRun");
+}
+const MIDNIGHT_GRACE_MS = 60_000;
+/**
+ * Finished runs stay in activeRun for the rest of the day so sharing is immediate,
+ * then clear on the next local day (while remaining preserved in history).
+ * Keeps a short grace window across midnight so pending final capture/notification can finish.
+ */
+export async function loadCurrentRun(now = Date.now()): Promise<Run | null> {
+  const run = await loadRun();
+  if (
+    run &&
+    (run.status === "complete" || run.status === "stopped") &&
+    isFromPreviousDay(run, now)
+  ) {
+    // Fixed grace window after completion so pending capture/notification and popup open work across midnight.
+    if (run.status === "complete" && now - run.updatedAt < MIDNIGHT_GRACE_MS)
+      return run;
+    await saveRun(run);
+    await clearActiveRun();
+    return null;
+  }
+  return run;
+}
+export async function loadSettings(): Promise<Settings | undefined> {
+  return ((await api.storage.local.get("settings")) as { settings?: Settings })
+    .settings;
+}
 export async function saveRun(run: Run): Promise<void> {
-  await api.storage.local.set({ activeRun: run });
   if (run.status === "complete" || run.status === "stopped") {
     const history: Run[] =
       ((await api.storage.local.get("history")) as { history?: Run[] })
         .history || [];
     await api.storage.local.set({
+      activeRun: run,
       history: [run, ...history.filter((r) => r.id !== run.id)],
     });
-  }
+  } else await api.storage.local.set({ activeRun: run });
+}
+export async function deleteRun(runId: string): Promise<void> {
+  const data = await api.storage.local.get(null);
+  const history = (data.history as Run[] | undefined) ?? [];
+  await api.storage.local.set({
+    history: history.filter((run) => run.id !== runId),
+  });
+  const keys = Object.keys(data).filter((key) =>
+    key.startsWith(`screenshot:${runId}:`),
+  );
+  if ((data.activeRun as Run | undefined)?.id === runId) keys.push("activeRun");
+  if (keys.length) await api.storage.local.remove(keys);
 }
 export async function initializeStorage(): Promise<void> {
   const data = (await api.storage.local.get(["activeRun", "history"])) as {
     activeRun?: Run | LegacyRun;
-    history?: Run[] | LegacyRun[];
+    history?: (Run | LegacyRun)[];
   };
-  if (data.activeRun?.version !== 2 && data.activeRun) {
+  if (
+    (data.activeRun && data.activeRun.version !== 2) ||
+    data.history?.some((run) => run.version !== 2)
+  ) {
     // Preserve the original records, including old timing values, before conversion.
     await api.storage.local.set({ legacyV1Backup: data });
-    const active = await migrate(data.activeRun as LegacyRun);
     const history = await Promise.all(
-      ((data.history || []) as LegacyRun[]).map(migrate),
+      (data.history || []).map((run) =>
+        run.version === 2 ? (run as Run) : migrate(run as LegacyRun),
+      ),
     );
-    await api.storage.local.set({ activeRun: active, history });
+    const updates: { activeRun?: Run; history: Run[] } = { history };
+    if (data.activeRun && data.activeRun.version !== 2)
+      updates.activeRun = await migrate(data.activeRun as LegacyRun);
+    await api.storage.local.set(updates);
   }
   const { sessionReady } = await api.storage.session.get("sessionReady");
   if (!sessionReady) {

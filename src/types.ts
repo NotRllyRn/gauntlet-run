@@ -1,9 +1,15 @@
 export type Json =
-  null | boolean | number | string | Json[] | { [key: string]: Json };
+  | null
+  | boolean
+  | number
+  | string
+  | Json[]
+  | { [key: string]: Json };
 export type Outcome = "won" | "lost" | "completed";
 export interface Observation {
   game: string;
   puzzleId: string;
+  loadedDay?: string;
   progress: number;
   complete: boolean;
   checkpoint?: Json;
@@ -22,6 +28,7 @@ export interface Adapter {
   scrollContainerSelector?: string;
   overlays: string;
   revealSelector?: string;
+  isStale?(loadedAt: Date, now: Date): boolean;
   read(document: Document, storage: Storage, now: Date): Observation | null;
 }
 export interface Game {
@@ -53,7 +60,13 @@ export interface GameProgress {
   result: Result | null;
   screenshotKey: string | null;
   captureAttempts: number;
+  advanced?: boolean;
   error: string | null;
+}
+export interface RunTransition {
+  completedGameId: string;
+  nextGameId: string;
+  startedAt: number;
 }
 export interface Run {
   scoring?: import("./scoring").ScoringConfig;
@@ -63,6 +76,8 @@ export interface Run {
   updatedAt: number;
   status: "running" | "paused" | "complete" | "stopped";
   pauseReason: string | null;
+  completionNotified?: boolean;
+  transition?: RunTransition | null;
   order: string[];
   currentGameId: string | null;
   games: Record<string, GameProgress>;
@@ -89,14 +104,23 @@ export interface CaptureRect {
   viewportHeight: number;
   href: string;
 }
+export type CompletionAction = "popup" | "dashboard" | "banner" | "none";
+export type UiStyle = "keycap" | "swiss";
 export type Command =
-  | { type: "start"; ids: string[]; random: boolean }
+  | { type: "start"; ids: string[]; random: boolean; force?: boolean }
   | { type: "openGame" | "retryCapture"; gameId: string }
-  | { type: "next" | "pause" | "resume" | "stop" | "getRun" }
+  | { type: "deleteRun"; runId: string }
+  | { type: "heartbeat"; loadedDay?: string; stale?: boolean }
+  | { type: "ping" }
+  | {
+      type: "next" | "pause" | "resume" | "stop" | "getRun" | "openDashboard";
+    }
   | { type: "observation"; snapshot: Observation };
 
 export interface Settings {
   order: string[];
   selected: string[];
   random: boolean;
+  onComplete?: CompletionAction;
+  uiStyle?: UiStyle;
 }

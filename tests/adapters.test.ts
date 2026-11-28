@@ -163,3 +163,37 @@ test("Globle preserves the multiline non-spoiler share result", () => {
   );
   assert(!result.shareText!.includes("France"));
 });
+
+test("Wordle ignores malformed settings records and retains valid settings", () => {
+  const w = env(board([Array(5).fill("correct")]));
+  for (const [i, value] of [
+    null,
+    {},
+    { states: {} },
+    {
+      states: [
+        null,
+        false,
+        "settings",
+        { puzzleId: "settings", data: false },
+        { puzzleId: "settings", data: "bad" },
+      ],
+    },
+  ].entries())
+    w.localStorage.setItem(
+      `games-settings-wordleV2/bad${i}`,
+      JSON.stringify(value),
+    );
+  w.localStorage.setItem(
+    "games-settings-wordleV2/valid",
+    JSON.stringify({
+      states: [
+        { puzzleId: "settings", timestamp: 1, data: { hardMode: true } },
+      ],
+    }),
+  );
+  const r = wordle.read(w.document, w.localStorage, now)!;
+  assert.equal(r.complete, true);
+  assert(r.shareText?.startsWith("Wordle 1,959 1/6*"));
+  assert.equal("words" in (r.checkpoint as object), false);
+});

@@ -33,7 +33,7 @@ const expected: Record<string, number> = {
   minecraftle: 18000 / 19,
   lewdle: 1000,
   angle: (750 * 6) / 7,
-  costcodle: 10000 / 11,
+  costcodle: 1000 * 2 ** (-10 / 20),
   guesstheaudio: 10000 / 11,
   guessthegame: 1000,
   poople: 1000,
@@ -99,20 +99,36 @@ test("Lewdle supports six slots and conservatively scores hidden hint/ghost feed
     1.25,
   );
 });
-test("Costcodle uses share near feedback, not prices", () => {
+test("Costcodle Checkout scores smoothly from total dollars off", () => {
+  const mk = (diffs: number[]) =>
+    [
+      "I became a Costcodle Executive Member!",
+      "",
+      "Costcodle Checkout #19",
+      ...diffs.map((d, i) => `${i + 1}. ITEM ${i + 1} — off $${d.toFixed(2)}`),
+    ].join("\n");
   near(
-    scoreGame(
-      "costcodle",
-      result(`Costcodle #1 X/6\n${"⬆️🟨\n".repeat(6)}`, "lost"),
-    )!.raw,
-    2.5,
+    scoreGame("costcodle", result(mk([0, 0, 0, 0, 0]), "completed"))!
+      .normalized,
+    1000,
   );
   near(
-    scoreGame(
-      "costcodle",
-      result(`Costcodle #1 X/6\n${"⬆️🟥\n".repeat(6)}`, "lost"),
-    )!.raw,
-    0,
+    scoreGame("costcodle", result(mk([4, 4, 4, 4, 4]), "completed"))!
+      .normalized,
+    500,
+  );
+  near(
+    scoreGame("costcodle", result(mk([8, 8, 8, 8, 8]), "completed"))!
+      .normalized,
+    250,
+  );
+  assert.equal(
+    scoreGame("costcodle", result(mk([0, 0, 0, 0]), "completed")),
+    null,
+  );
+  assert.equal(
+    scoreGame("costcodle", result(mk([0, 0, 0, 0, 0, 0]), "completed")),
+    null,
   );
 });
 test("identification shares score yellow partial credit and red/skip zero", () => {
@@ -205,7 +221,8 @@ test("all perfect native shares cap total at 10000; empty run earns zero", () =>
     wordle: "Wordle 1 1/6\n🟩🟩🟩🟩🟩",
     lewdle: "Lewdle 1 1/6\n🟩🟩🟩🟩🟩",
     minecraftle: minecraftlePage({ count: 1, outcome: "won" }).shareText,
-    costcodle: "Costcodle #1 1/6\n✅",
+    costcodle:
+      "I became a Costcodle Executive Member with a total off of $0.00!\n\nCostcodle Checkout #1\n1. A — off $0.00\n2. B — off $0.00\n3. C — off $0.00\n4. D — off $0.00\n5. E — off $0.00",
     angle: "#Angle #1 1/4 · made it in 1\n🎉 🟩🟩🟩🟩🟩",
     krillion: "Krillion #1 🦐\n700",
     globle: "🟩 = 1\n#globle",
@@ -218,4 +235,35 @@ test("all perfect native shares cap total at 10000; empty run earns zero", () =>
   run.status = "complete";
   near(scoreRun(run).total, 10000);
   assert.equal(scoreLabel(run), "Score: 10000 / 10000");
+});
+
+test("saved classic Costcodle wins and partial losses retain their scores", () => {
+  for (let g = 1; g <= 6; g++) {
+    const text = `Costcodle #123 ${g}/6\n${"⬆️🟥\n".repeat(g - 1)}✅\nhttps://costcodle.com`;
+    near(
+      scoreGame("costcodle", result(text))!.normalized,
+      ((12 - g) * 1000) / 11,
+    );
+  }
+  near(
+    scoreGame(
+      "costcodle",
+      result(`costcodle #123 x/6\n${"⬇️🟨\n".repeat(6)}`, "lost"),
+    )!.raw,
+    2.5,
+  );
+  near(
+    scoreGame(
+      "costcodle",
+      result(`Costcodle #123 X/6\n${"⬆️🟥\n".repeat(6)}`, "lost"),
+    )!.raw,
+    0,
+  );
+  for (const text of [
+    "Costcodle #123 7/6\n✅",
+    "Costcodle #123 1/6\n🟥🟨",
+    "Costcodle #123 X/6\n🟥",
+    "Costcodle #123 1/6\n🟩",
+  ])
+    assert.equal(scoreGame("costcodle", result(text)), null);
 });

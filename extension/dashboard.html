@@ -1,79 +1,211 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="keycap">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Gauntlet Run</title>
+    <title>Gauntlet Run — Dashboard</title>
+    <script src="theme-init.js"></script>
     <link rel="stylesheet" href="dashboard.css" />
   </head>
-  <body>
+  <body class="dashboard">
     <main>
-      <a
-        id="update-link"
-        class="update-notice"
-        target="_blank"
-        rel="noopener noreferrer"
-        hidden
-        >⬆ Update extension</a
-      >
-      <header>
-        <span class="eyebrow">YOUR GAMES. YOUR ORDER.</span>
-        <h1>Gauntlet Run</h1>
-        <p>Switch games freely. Your progress and timers stay with the run.</p>
-      </header>
-      <section>
-        <h2>Your lineup</h2>
-        <p>Choose games and a suggested order. You can switch at any time.</p>
-        <div id="lineup"></div>
-        <label class="shuffle"
-          ><input id="random" type="checkbox" /> Shuffle the suggested
-          order</label
+      <div id="update-banner" class="update-banner" hidden>
+        <span id="update-text">Update available</span>
+        <span class="update-links">
+          <a id="update-download" target="_blank" rel="noopener noreferrer" hidden
+            >Download ZIP</a
+          >
+          <a id="update-link" target="_blank" rel="noopener noreferrer" hidden
+            >⬆ Update extension</a
+          >
+        </span>
+      </div>
+
+      <div class="dash-shell">
+        <header class="dash-top">
+          <div class="brand">
+            <span class="brand-mark">10</span>
+            <span>Gauntlet Run</span>
+          </div>
+          <div class="seg" role="tablist" aria-label="Dashboard sections">
+            <button
+              id="dtab-run"
+              type="button"
+              role="tab"
+              class="active"
+              aria-selected="true"
+              aria-controls="pane-run"
+            >
+              Run
+            </button>
+            <button
+              id="dtab-boards"
+              type="button"
+              role="tab"
+              tabindex="-1"
+              aria-selected="false"
+              aria-controls="pane-boards"
+            >
+              Boards
+            </button>
+            <button
+              id="dtab-share"
+              type="button"
+              role="tab"
+              tabindex="-1"
+              aria-selected="false"
+              aria-controls="pane-share"
+            >
+              Share &amp; history
+            </button>
+            <button
+              id="dtab-settings"
+              type="button"
+              role="tab"
+              tabindex="-1"
+              aria-selected="false"
+              aria-controls="pane-settings"
+            >
+              Settings
+            </button>
+          </div>
+        </header>
+
+        <div
+          id="action-error"
+          class="banner-msg err dash-error-slot"
+          role="alert"
+          hidden
+        ></div>
+
+        <!-- Tab 1: Active Run -->
+        <section
+          id="pane-run"
+          class="dash-pane"
+          role="tabpanel"
+          aria-labelledby="dtab-run"
         >
-        <div class="actions"><button id="start">Start run</button></div>
-        <p class="hint">
-          Automatic screenshots require optional all-sites access. Results stay
-          on this device.
-        </p>
-      </section>
-      <section>
-        <h2 id="run-title">No active run</h2>
-        <p id="elapsed"></p>
-        <p id="score" aria-live="polite"></p>
-        <div class="actions">
-          <button id="next">Next game</button><button id="pause">Pause</button
-          ><button id="stop" class="secondary">End run</button>
-        </div>
-        <p id="error" role="status"></p>
-        <div id="game-list"></div>
-        <p class="hint">
-          Open resumes an unfinished game’s existing tab or creates one if
-          closed. Manually opened supported game tabs join automatically. Total
-          time includes research; game time counts only the focused game tab.
-          Pausing stops both timers.
-        </p>
-      </section>
-      <section>
-        <h2>Saved results</h2>
-        <div id="results"></div>
-      </section>
-      <section>
-        <h2>Share a run</h2>
-        <select id="history" aria-label="Saved run"></select>
-        <div class="actions">
-          <button id="copy" class="secondary">Copy non-spoiler summary</button
-          ><button id="copy-image" class="secondary">Copy image</button
-          ><button id="image" class="secondary">Download spoiler image</button
-          ><button id="json" class="secondary">
-            Export full run (spoilers)
-          </button>
-        </div>
-        <p id="copy-status" role="status"></p>
-        <pre id="summary"></pre>
-        <p class="hint">
-          Canonical layout follows the game catalog. Play order and selection
-          never rearrange the share slots.
-        </p>
-      </section>
+          <div class="run-header">
+            <div class="rh-top">
+              <span class="status-pill">
+                <span id="status-led" class="led" aria-hidden="true"></span>
+                <span id="run-title">No active run</span>
+              </span>
+              <span id="run-date" class="mono"></span>
+            </div>
+            <div class="rh-main">
+              <div id="elapsed" class="clock-big">00:00</div>
+              <div class="rh-stats">
+                <div>Score<b id="score-val">0</b></div>
+                <div>Done<b id="solved-val">0/10</b></div>
+              </div>
+            </div>
+            <div class="rh-sub">
+              <span id="now-playing"
+                >Start a run to track all 10 daily games</span
+              >
+              <span id="now-clock" class="mono"></span>
+            </div>
+          </div>
+          <div id="pause-banner" class="banner-msg warn" hidden></div>
+          <div id="game-list" class="game-grid"></div>
+          <div class="action-bar dash-controls">
+            <div id="dash-transport" class="action-row">
+              <button id="start" type="button" class="btn primary">
+                Start run
+              </button>
+              <button id="next" type="button" class="btn dark">Next game</button>
+              <button id="pause" type="button" class="btn">Pause</button>
+              <button id="stop-ask" type="button" class="btn danger">
+                End run
+              </button>
+            </div>
+            <div id="stop-confirm" class="confirm-bar" hidden>
+              <span>End the current run now?</span>
+              <button id="stop" type="button" class="btn danger armed sm">
+                Confirm end
+              </button>
+              <button id="stop-cancel" type="button" class="btn sm">Keep</button>
+            </div>
+          </div>
+          <p class="hint">
+            Open resumes an unfinished game’s tab or opens a new one. Total time
+            includes research; game time counts only the focused game tab.
+          </p>
+        </section>
+
+        <!-- Tab 2: Saved Boards -->
+        <section
+          id="pane-boards"
+          class="dash-pane"
+          role="tabpanel"
+          aria-labelledby="dtab-boards"
+          hidden
+        >
+          <div class="history-row">
+            <select
+              id="boards-history"
+              class="select-box"
+              aria-label="Saved run"
+            ></select>
+            <button id="delete-run" type="button" class="btn danger sm">
+              Delete run
+            </button>
+          </div>
+          <div id="results" class="boards-grid"></div>
+        </section>
+
+        <!-- Tab 3: Share & History -->
+        <section
+          id="pane-share"
+          class="dash-pane"
+          role="tabpanel"
+          aria-labelledby="dtab-share"
+          hidden
+        >
+          <div class="history-row">
+            <select
+              id="history"
+              class="select-box"
+              aria-label="Saved run"
+            ></select>
+          </div>
+          <div class="share-layout">
+            <pre id="summary" class="summary-box"></pre>
+            <div class="action-bar share-actions">
+              <button id="copy" type="button" class="btn dark">
+                Copy non-spoiler summary
+              </button>
+              <button id="copy-image" type="button" class="btn primary">
+                Copy spoiler image
+              </button>
+              <button id="image" type="button" class="btn">
+                Download spoiler image (PNG)
+              </button>
+              <button id="json" type="button" class="btn">
+                Export full run (JSON, spoilers)
+              </button>
+              <span id="copy-status" class="toast-msg" role="status"></span>
+              <p class="hint">
+                Canonical slot order follows the game catalog regardless of
+                shuffle or play order.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 4: Settings -->
+        <section
+          id="pane-settings"
+          class="dash-pane"
+          role="tabpanel"
+          aria-labelledby="dtab-settings"
+          hidden
+        >
+          <div id="dash-settings-root" class="settings-root"></div>
+          <p id="settings-status" class="toast-msg" role="status"></p>
+        </section>
+      </div>
     </main>
     <script src="dashboard.js"></script>
   </body>

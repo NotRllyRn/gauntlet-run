@@ -1,8 +1,14 @@
 import type { Focus, Game, GameProgress, Observation, Run } from "../types";
 import { scoringDefaults } from "../scoring";
-import { shuffle } from "../utils";
+import { localDay, shuffle } from "../utils";
 // A short lease prevents a sleeping/crashed page from accruing hours of game time.
 export const GAME_LEASE_MS = 5000;
+export function isActiveRun(run: Run | null | undefined): boolean {
+  return Boolean(run && (run.status === "running" || run.status === "paused"));
+}
+export function isFromPreviousDay(run: Run, now: number): boolean {
+  return localDay(new Date(run.createdAt)) !== localDay(new Date(now));
+}
 export function emptyProgress(): GameProgress {
   return {
     puzzleId: null,
@@ -13,6 +19,7 @@ export function emptyProgress(): GameProgress {
     result: null,
     screenshotKey: null,
     captureAttempts: 0,
+    advanced: false,
     error: null,
   };
 }
@@ -114,39 +121,44 @@ export function recover(run: Run): void {
 export function stop(run: Run, now: number): void {
   settle(run, now);
   run.status = "stopped";
+  run.pauseReason = null;
+  run.transition = null;
   run.clock.activeGameId = null;
   run.clock.activeTabId = null;
+  run.clock.leaseUntil = now;
 }
 export function observe(run: Run, snapshot: Observation, now: number): boolean {
   const item = run.games[snapshot.game];
   if (!item || run.status !== "running" || item.result) return false;
   settle(run, now);
-  if (item.puzzleId && item.puzzleId !== snapshot.puzzleId) {
+  if (
+    (item.puzzleId && item.puzzleId !== snapshot.puzzleId) ||
+    (!item.puzzleId && isFromPreviousDay(run, now))
+  ) {
     item.error =
-      "This daily puzzle changed. The saved run is preserved, but this site can no longer resume its old puzzle.";
+      "This daily puzzle changed. The saved run is preserved; end it to start a new run for today.";
     pause(run, now, item.error);
     return false;
   }
+  const hasCompleteResult =
+    snapshot.complete &&
+    Boolean(snapshot.outcome) &&
+    Boolean(snapshot.score) &&
+    Boolean(snapshot.shareText);
   const preexisting = !item.seen && snapshot.complete;
-  item.seen = true;
+  if (!snapshot.complete || hasCompleteResult) item.seen = true;
   item.puzzleId = snapshot.puzzleId;
   // An older duplicate tab must not roll the saved progress backwards.
   if (snapshot.progress >= item.progress) {
     item.progress = snapshot.progress;
     item.checkpoint = snapshot.checkpoint ?? item.checkpoint;
   }
-  if (
-    !snapshot.complete ||
-    !snapshot.outcome ||
-    !snapshot.score ||
-    !snapshot.shareText
-  )
-    return false;
+  if (!hasCompleteResult) return false;
   item.result = {
-    outcome: snapshot.outcome,
-    score: snapshot.score,
+    outcome: snapshot.outcome!,
+    score: snapshot.score!,
     ...(snapshot.guesses !== undefined ? { guesses: snapshot.guesses } : {}),
-    shareText: snapshot.shareText,
+    shareText: snapshot.shareText!,
     shareSource: snapshot.shareSource ?? "adapter",
     ...(snapshot.metrics ? { metrics: { ...snapshot.metrics } } : {}),
     spoiler: snapshot.spoiler ?? null,
@@ -156,10 +168,12 @@ export function observe(run: Run, snapshot: Observation, now: number): boolean {
   if (run.clock.activeGameId === snapshot.game) {
     run.clock.activeGameId = null;
     run.clock.activeTabId = null;
+    run.clock.leaseUntil = now;
   }
   if (run.order.every((id) => run.games[id].result)) {
     run.status = "complete";
     run.pauseReason = null;
+    run.transition = null;
   }
   return true;
 }

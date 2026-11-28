@@ -18,6 +18,7 @@ export const scoringDefaults = {
   } as Record<string, number>,
   presentCredit: 0.5,
   globleHalfLife: 5,
+  costcodleHalfLifeDollars: 20,
   solveFloor: 6,
   efficiencyBonus: 4,
   angleGuessWeight: 0.75,
@@ -127,7 +128,43 @@ export function scoreGame(
       ((config.angleGuessWeight * first) / maxFirst +
         (1 - config.angleGuessWeight) * (a === null ? 0 : (6 - a) / 5));
     maximum = 100;
-  } else if (["wordle", "lewdle", "minecraftle", "costcodle"].includes(id)) {
+  } else if (id === "costcodle") {
+    if (/^Costcodle Checkout #\d+\b/m.test(text)) {
+      const roundDiffs = [
+        ...text.matchAll(/^\d+\.\s+.+?\s+—\s+off\s+\$([\d,]+\.\d{2})$/gm),
+      ].map((m) => Number(m[1].replaceAll(",", "")));
+      if (
+        roundDiffs.length !== 5 ||
+        roundDiffs.some((d) => !Number.isFinite(d) || d < 0)
+      )
+        return null;
+      const totalOff = roundDiffs.reduce((sum, d) => sum + d, 0);
+      const halfLife = config.costcodleHalfLifeDollars ?? 20;
+      raw = config.referenceMax * 2 ** (-totalOff / halfLife);
+      maximum = config.referenceMax;
+    } else {
+      // Classic saved runs predate Checkout and keep their original scoring.
+      const header = text.match(/^costcodle #\d+ ([1-6]|x)\/6\b/i);
+      if (!header) return null;
+      const g = header[1].toLowerCase() === "x" ? null : Number(header[1]);
+      const board = text
+        .split("\n")
+        .slice(1)
+        .map((line) => Array.from(line).filter((c) => "🟥🟨✅".includes(c)))
+        .filter((row) => row.length > 0);
+      if (board.length !== (g ?? 6) || board.some((row) => row.length !== 1))
+        return null;
+      [raw, maximum] = finite(
+        6,
+        g,
+        best(
+          board.map(([c]) =>
+            c === "✅" ? 1 : c === "🟨" ? config.presentCredit : 0,
+          ),
+        ),
+      );
+    }
+  } else if (["wordle", "lewdle", "minecraftle"].includes(id)) {
     if (!text.toLowerCase().startsWith(id + " ")) return null;
     const n = id === "minecraftle" ? 10 : 6;
     let g = attempts(text, n);
@@ -141,12 +178,6 @@ export function scoreGame(
         board.slice(i * 3, i * 3 + 3).flat(),
       );
       if (g === 10 && result.outcome === "lost") g = null;
-    } else if (id === "costcodle") {
-      board = text
-        .split("\n")
-        .filter((l) => /[🟥🟨✅]/u.test(l))
-        .map((l) => (l.includes("✅") ? ["🟩"] : squares(l)));
-      if (board.some((r) => r.length !== 1)) return null;
     } else {
       const width = id === "wordle" ? 5 : board[0]?.length;
       if (

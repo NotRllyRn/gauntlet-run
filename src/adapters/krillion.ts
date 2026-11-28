@@ -76,7 +76,12 @@ export const krillion: Adapter = {
       puzzleId: `krillion:${day}`,
       complete: false,
       progress: dive.results.length,
-      checkpoint: { results: dive.results },
+      checkpoint: {
+        results: dive.results.map((r) => ({
+          tier: r.tier ?? "miss",
+          score: r.score,
+        })),
+      },
     };
     if (!panel || !saved) return base;
     const points = dive.results.reduce((sum, r) => sum + r.score, 0);

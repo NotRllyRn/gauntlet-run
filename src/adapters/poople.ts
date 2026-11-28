@@ -6,7 +6,6 @@ const day = (time: number) =>
 export const poople: Adapter = {
   captureBackground: true,
   boardSelector,
-  resultSelector: ".poople-card",
   overlays: ".poople-overlay, .poople-card, canvas, header.fixed",
   read(doc, storage, now) {
     const board = doc.querySelector(boardSelector);
@@ -52,7 +51,9 @@ export const poople: Adapter = {
       puzzleId: `poople:${number}`,
       progress: count,
       complete: false,
-      checkpoint: { words },
+      checkpoint: {
+        matches: words.map((w) => [...w].map((c, i) => c === "poop"[i])),
+      },
     };
     if (words.at(-1) !== "poop") return base;
     const panel = doc.querySelector(".poople-card");

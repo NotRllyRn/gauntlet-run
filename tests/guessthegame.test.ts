@@ -61,3 +61,60 @@ test("GuessTheGame honors share preferences and franchise feedback", () => {
   w.localStorage.setItem("franchiseToggle", "false");
   assert.match(read(w)!.shareText!, /🟥 🟩/);
 });
+
+test("GuessTheGame uses local calendar days at midnight and DST transitions", () => {
+  const timezone = process.env.TZ;
+  try {
+    for (const zone of ["America/New_York", "Europe/Berlin"])
+      for (const [month, date, day] of [
+        [2, 8, 1394],
+        [2, 29, 1415],
+        [9, 25, 1625],
+        [10, 1, 1632],
+      ]) {
+        process.env.TZ = zone;
+        for (const hour of [0, 1, 12, 23]) {
+          const now = new Date(2026, month, date, hour);
+          const expectedDay = Math.ceil(
+            (now.getTime() - new Date(2022, 4, 15).getTime()) / 86400000,
+          );
+          const w = new JSDOM(gameHtml("win", expectedDay), {
+            url: "https://guessthe.game/",
+          }).window;
+          try {
+            w.localStorage.setItem(`${expectedDay}_gamestate`, "win");
+            w.localStorage.setItem(`${expectedDay}_guess1`, "Portal");
+            w.localStorage.setItem(`${expectedDay}_guess1_f`, "false");
+            const r = guessthegame.read(w.document, w.localStorage, now);
+            assert.equal(
+              r?.complete,
+              true,
+              `${zone}: ${month + 1}/${date} ${hour}:00`,
+            );
+            assert.equal(r.puzzleId, `guessthegame:${expectedDay}`);
+          } finally {
+            w.close();
+          }
+        }
+      }
+  } finally {
+    if (timezone === undefined) delete process.env.TZ;
+    else process.env.TZ = timezone;
+  }
+});
+
+test("GuessTheGame keeps rank, member badges and plain-link preference", () => {
+  const w = env();
+  try {
+    for (let i = 1; i <= 4; i++)
+      w.localStorage.setItem(`${i}_gamestate`, "win");
+    w.localStorage.setItem("linkToPuzzleToggle", "false");
+    w.localStorage.setItem("user_hint", "account-data");
+    const text = read(w)?.shareText;
+    assert(text);
+    assert(text.endsWith("🕹️#Gamer🕹️\nGuessThe.Game"));
+    assert(!text.includes("account-data"));
+  } finally {
+    w.close();
+  }
+});

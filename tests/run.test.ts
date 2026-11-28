@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { games } from "../src/games";
 import {
+  isActiveRun,
+  isFromPreviousDay,
   newRun,
   observe,
   pause,
@@ -9,10 +11,12 @@ import {
   recover,
   setFocus,
   settle,
+  stop,
   nextGame,
   projected,
 } from "../src/run/engine";
 import { summary } from "../src/sharing";
+import { validObservation } from "../src/run/validation";
 import type { Observation } from "../src/types";
 const run = () => newRun(["wordle", "globle"], false, games, 0);
 const snapshot = (
@@ -144,4 +148,46 @@ test("selection validation, shuffled membership, and timer projections leave dur
   const display = projected(r, 1000);
   assert.equal(display.clock.totalMs, 1000);
   assert.equal(r.clock.totalMs, 0);
+});
+test("preexisting results zero accrued game time and survive incomplete initial snapshots", () => {
+  const r = run();
+  setFocus(r, { gameId: "globle", tabId: 1 }, 0);
+  // First snapshot is marked complete but missing score/shareText; seen must stay false.
+  observe(
+    r,
+    { game: "globle", puzzleId: "globle:today", progress: 2, complete: true },
+    1500,
+  );
+  assert.equal(r.games.globle.seen, false);
+  assert.equal(r.games.globle.result, null);
+  // Second snapshot supplies full completion details -> still classified preexisting.
+  observe(r, snapshot("globle", 2, true), 2500);
+  const completed = Object.values(r.games).find((g) => g.result)?.result;
+  assert.equal(completed?.preexisting, true);
+  assert.equal(r.games.globle.seen, true);
+});
+test("next-day observation on an unseen game pauses yesterday's unfinished run", () => {
+  const day1 = new Date(2026, 4, 10, 12, 0, 0).getTime();
+  const day2 = new Date(2026, 4, 11, 9, 0, 0).getTime();
+  const r = newRun(["wordle", "globle"], false, games, day1);
+  assert.equal(isFromPreviousDay(r, day1), false);
+  assert.equal(isFromPreviousDay(r, day2), true);
+  assert.equal(isActiveRun(r), true);
+  observe(r, snapshot("wordle", 1), day2);
+  assert.equal(r.status, "paused");
+  assert.equal(r.games.wordle.seen, false);
+  stop(r, day2 + 1000);
+  assert.equal(r.status, "stopped");
+  assert.equal(r.pauseReason, null);
+  assert.equal(isActiveRun(r), false);
+});
+test("observation validation accepts YYYY-MM-DD loadedDay and rejects malformed values", () => {
+  assert.equal(
+    validObservation({ ...snapshot("wordle", 1), loadedDay: "2026-05-11" }),
+    true,
+  );
+  assert.equal(
+    validObservation({ ...snapshot("wordle", 1), loadedDay: "yesterday" }),
+    false,
+  );
 });

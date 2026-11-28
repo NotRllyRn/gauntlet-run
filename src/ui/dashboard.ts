@@ -1,9 +1,16 @@
 import { showUpdateNotice } from "./update-notice";
-import { wireShareControls, renderShareControls } from "./share-controls";
+import {
+  wireShareControls,
+  renderShareControls,
+  projectedRunSnapshot,
+} from "./share-controls";
+import { mountSettingsPanel } from "./settings-panel";
 import { api } from "../browser/api";
 import { games } from "../games";
+import { isActiveRun } from "../run/engine";
 import { summary, spoilerImage } from "../sharing";
 import { imagesFor, exportRun } from "../run/storage";
+import { errorMessage } from "../utils";
 import type { Run, Settings } from "../types";
 import {
   element,
@@ -11,89 +18,121 @@ import {
   onClick,
   renderRun,
   renderTimers,
+  selectedGameIds,
   send,
+  showActionError,
   startRun,
   wireRunControls,
+  wireTabKeyboard,
 } from "./common";
-let active: Run | null = null,
-  runs: Run[] = [],
-  chosen: string | undefined;
-let order = games.map((g) => g.id),
-  selected = new Set(order),
-  resultSignature = "";
-const check = (id: string) => element<HTMLInputElement>(id);
-function persistSettings(): void {
-  void api.storage.local.set({
-    settings: {
-      order,
-      selected: [...selected],
-      random: check("random").checked,
-    },
-  });
+
+let active: Run | null = null;
+let lastActiveId: string | undefined;
+let runs: Run[] = [];
+let chosen: string | undefined;
+let resultSignature = "";
+let renderGen = 0;
+let confirmingStop = false;
+let deleteArmed = false;
+
+const settingsPanel = mountSettingsPanel(
+  element("dash-settings-root"),
+  (msg, isError) => {
+    const el = element("settings-status");
+    el.textContent = msg;
+    el.classList.toggle("error", Boolean(isError));
+  },
+);
+
+const TABS = ["run", "boards", "share", "settings"] as const;
+type DashTab = (typeof TABS)[number];
+
+function setDashTab(tab: DashTab): void {
+  for (const t of TABS) {
+    element(`pane-${t}`).hidden = t !== tab;
+    const btn = element(`dtab-${t}`);
+    btn.classList.toggle("active", t === tab);
+    btn.setAttribute("aria-selected", String(t === tab));
+    btn.tabIndex = t === tab ? 0 : -1;
+  }
 }
-function lineup(): void {
-  element("lineup").replaceChildren();
-  order.forEach((id, i) => {
-    const row = document.createElement("div");
-    row.className = "lineup";
-    const label = document.createElement("label"),
-      input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = selected.has(id);
-    input.onchange = () => {
-      input.checked ? selected.add(id) : selected.delete(id);
-      persistSettings();
-    };
-    label.append(input, ` ${games.find((g) => g.id === id)!.name}`);
-    row.append(label);
-    for (const [text, delta] of [
-      ["↑", -1],
-      ["↓", 1],
-    ] as const) {
-      const b = button(text, () => {
-        [order[i], order[i + delta]] = [order[i + delta], order[i]];
-        lineup();
-        persistSettings();
-      });
-      b.disabled = i + delta < 0 || i + delta >= order.length;
-      b.setAttribute("aria-label", `Move ${id} ${delta < 0 ? "up" : "down"}`);
-      row.append(b);
-    }
-    element("lineup").append(row);
-  });
+
+function syncDashStopConfirm(): void {
+  if (!isActiveRun(active)) confirmingStop = false;
+  element("dash-transport").hidden = confirmingStop;
+  element("stop-confirm").hidden = !confirmingStop;
 }
+
+function resetDeleteArm(): void {
+  deleteArmed = false;
+  const btn = document.getElementById("delete-run");
+  if (btn) {
+    btn.textContent = "Delete run";
+    btn.classList.remove("armed");
+  }
+}
+
 function chosenRun(): Run | undefined {
   return runs.find((r) => r.id === chosen) || active || undefined;
 }
+
 function renderShare(): void {
   const run = chosenRun();
+  resetDeleteArm();
   element("summary").textContent = run
     ? summary(run)
     : "Start a run to save results.";
   void renderResults(run);
   renderShareControls(run);
-  for (const id of ["image", "json"])
-    element<HTMLButtonElement>(id).disabled = !run;
+  for (const id of ["image", "json", "delete-run"]) {
+    const btn = document.getElementById(id) as HTMLButtonElement | null;
+    if (btn) btn.disabled = !run;
+  }
 }
+
 function download(blob: Blob, name: string): void {
-  const a = document.createElement("a"),
-    url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const url = URL.createObjectURL(blob);
   a.href = url;
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+
 wireRunControls(() => active);
-onClick("start", () =>
-  startRun(
-    order.filter((id) => selected.has(id)),
-    check("random").checked,
-  ),
-);
-onClick("stop", () => send({ type: "stop" }));
 wireShareControls(chosenRun);
+
+for (const tab of TABS) onClick(`dtab-${tab}`, () => setDashTab(tab));
+wireTabKeyboard(
+  TABS.map((t) => `dtab-${t}`),
+  (idx) => setDashTab(TABS[idx]),
+);
+
+onClick("stop-ask", () => {
+  confirmingStop = true;
+  syncDashStopConfirm();
+  element("stop-cancel").focus();
+});
+onClick("stop-cancel", () => {
+  confirmingStop = false;
+  syncDashStopConfirm();
+  element("stop-ask").focus();
+});
+element("stop-confirm").onkeydown = (e) => {
+  if (e.key === "Escape") {
+    confirmingStop = false;
+    syncDashStopConfirm();
+    element("stop-ask").focus();
+  }
+};
+
+onClick("start", () => {
+  const s = settingsPanel.current();
+  return startRun(selectedGameIds(s), s.random);
+});
+
 onClick("json", async () => {
-  const run = chosenRun()!;
+  const run = projectedRunSnapshot(chosenRun);
   download(
     new Blob([JSON.stringify(await exportRun(run), null, 2)], {
       type: "application/json",
@@ -101,110 +140,148 @@ onClick("json", async () => {
     `gauntlet-${run.id}.json`,
   );
 });
+
 onClick("image", async () => {
-  const run = chosenRun()!;
+  const run = projectedRunSnapshot(chosenRun);
   download(
     await spoilerImage(run, await imagesFor(run)),
     `gauntlet-spoilers-${run.id}.png`,
   );
 });
-check("random").onchange = persistSettings;
-element<HTMLSelectElement>("history").onchange = () => {
-  chosen = element<HTMLSelectElement>("history").value;
-  renderShare();
-};
+
+onClick("delete-run", async () => {
+  const run = chosenRun();
+  if (!run) return;
+  const btn = element("delete-run");
+  if (!deleteArmed) {
+    deleteArmed = true;
+    btn.textContent = "Confirm delete?";
+    btn.classList.add("armed");
+    return;
+  }
+  resetDeleteArm();
+  await send({ type: "deleteRun", runId: run.id });
+});
+element("delete-run").onblur = resetDeleteArm;
+
+function syncHistorySelects(): void {
+  for (const id of ["history", "boards-history"]) {
+    const sel = element<HTMLSelectElement>(id);
+    sel.replaceChildren(
+      ...runs.map((r) => {
+        const o = document.createElement("option");
+        o.value = r.id;
+        o.textContent = `${new Date(r.createdAt).toLocaleString()} · ${r.status}`;
+        return o;
+      }),
+    );
+    if (chosen) sel.value = chosen;
+  }
+}
+
+for (const id of ["history", "boards-history"]) {
+  element<HTMLSelectElement>(id).onchange = (e) => {
+    chosen = (e.target as HTMLSelectElement).value;
+    for (const other of ["history", "boards-history"])
+      element<HTMLSelectElement>(other).value = chosen;
+    renderShare();
+  };
+}
+
 async function refresh(): Promise<void> {
   const data = (await api.storage.local.get(["activeRun", "history"])) as {
     activeRun?: Run;
     history?: Run[];
   };
-  active = data.activeRun || null;
+  const nextActive = data.activeRun || null;
+  const activeChanged = nextActive?.id !== lastActiveId;
+  lastActiveId = nextActive?.id;
+  active = nextActive;
   runs = [
     ...(active ? [active] : []),
     ...((data.history || []) as Run[]).filter((r) => r.id !== active?.id),
   ];
-  const history = element<HTMLSelectElement>("history");
-  history.replaceChildren(
-    ...runs.map((r) => {
-      const o = document.createElement("option");
-      o.value = r.id;
-      o.textContent = `${new Date(r.createdAt).toLocaleString()} · ${r.status}`;
-      return o;
-    }),
-  );
-  if (!runs.some((r) => r.id === chosen)) chosen = runs[0]?.id;
-  if (chosen) history.value = chosen;
-  const running = Boolean(
-    active && ["running", "paused"].includes(active.status),
-  );
-  element<HTMLButtonElement>("start").disabled = running;
-  element<HTMLButtonElement>("stop").disabled = !running;
+  if ((activeChanged && active) || !runs.some((r) => r.id === chosen))
+    chosen = active?.id ?? runs[0]?.id;
+  syncHistorySelects();
   renderRun(active);
+  syncDashStopConfirm();
   renderShare();
 }
+
 async function renderResults(run: Run | undefined): Promise<void> {
   const signature = JSON.stringify(
-    run &&
+    run && [
+      run.id,
       Object.entries(run.games).map(([id, item]) => [
         id,
         item.result,
         item.screenshotKey,
       ]),
+    ],
   );
   if (signature === resultSignature) return;
+  const gen = ++renderGen;
+  if (!run) {
+    resultSignature = signature;
+    element("results").replaceChildren();
+    return;
+  }
+  let images: Record<string, string>;
+  try {
+    images = await imagesFor(run);
+  } catch (err) {
+    if (gen === renderGen)
+      showActionError(`Could not load saved boards: ${errorMessage(err)}`);
+    return;
+  }
+  if (gen !== renderGen) return;
   resultSignature = signature;
-  element("results").replaceChildren();
-  if (!run) return;
-  const images = await imagesFor(run);
-  if (signature !== resultSignature) return;
+
+  const fragment = document.createDocumentFragment();
   for (const game of games) {
     const item = run.games[game.id];
     if (!item?.result) continue;
-    const div = document.createElement("div");
-    div.className = "result";
+    const card = document.createElement("div");
+    card.className = "result-card";
     const title = document.createElement("strong");
     title.textContent = `${game.name}: ${item.result.score}`;
     const pre = document.createElement("pre");
     pre.textContent = item.result.shareText;
-    const copy = button(`Copy ${game.name} share result (no spoilers)`, () =>
+    const copy = button(`Copy ${game.name} share`, () =>
       navigator.clipboard.writeText(item.result!.shareText),
     );
-    div.append(title, pre, copy);
+    card.append(title, pre, copy);
     if (item.screenshotKey && images[item.screenshotKey]) {
-      const details = document.createElement("details"),
-        caption = document.createElement("summary");
+      const details = document.createElement("details");
+      const caption = document.createElement("summary");
       caption.textContent = "Show saved board (spoiler)";
       const image = document.createElement("img");
       image.src = images[item.screenshotKey];
       image.alt = `${game.name} result board (spoiler)`;
       details.append(caption, image);
-      div.append(details);
+      card.append(details);
     }
-    element("results").append(div);
+    fragment.append(card);
   }
+  element("results").replaceChildren(fragment);
 }
+
 async function init(): Promise<void> {
   await send({ type: "getRun" });
   const { settings } = (await api.storage.local.get("settings")) as {
     settings?: Settings;
   };
-  if (settings) {
-    order = games
-      .map((g) => g.id)
-      .sort((a, b) => settings.order.indexOf(a) - settings.order.indexOf(b));
-    selected = new Set(
-      (settings.selected as string[]).filter((id) => order.includes(id)),
-    );
-    check("random").checked = Boolean(settings.random);
-  }
-  lineup();
+  settingsPanel.sync(settings);
   await refresh();
   api.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && (changes.activeRun || changes.history))
       void refresh();
+    if (area === "local" && changes.settings)
+      settingsPanel.sync(changes.settings.newValue as Settings | undefined);
   });
 }
+
 void init();
 setInterval(() => renderTimers(active), 500);
-
 void showUpdateNotice();

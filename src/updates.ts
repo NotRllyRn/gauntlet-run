@@ -1,5 +1,8 @@
 export const releasesURL =
   "https://github.com/NotRllyRn/gauntlet-run/releases/latest";
+export function releaseDownloadURL(isFirefox: boolean): string {
+  return `${releasesURL}/download/gauntlet-${isFirefox ? "firefox" : "chrome"}.zip`;
+}
 const latestReleaseAPI =
   "https://api.github.com/repos/NotRllyRn/gauntlet-run/releases/latest";
 const checkInterval = 24 * 60 * 60 * 1000;
@@ -26,8 +29,10 @@ export async function checkRelease(
   cached?: ReleaseUpdate,
   now = Date.now(),
   request: typeof fetch = fetch,
+  force = false,
 ): Promise<ReleaseUpdate> {
   if (
+    !force &&
     cached &&
     now >= cached.checkedAt &&
     now - cached.checkedAt < checkInterval

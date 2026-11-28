@@ -1,12 +1,33 @@
 import { api } from "./api";
 import type { CaptureRect } from "../types";
+async function sendCaptureMessage(
+  tabId: number,
+  message: object,
+): Promise<{ rect?: CaptureRect; error?: string } | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      api.tabs.sendMessage(tabId, message),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Game tab did not respond to capture.")),
+          5000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function rectFor(
   tabId: number,
   type: string,
   offsetY?: number,
 ): Promise<CaptureRect> {
-  const response = await api.tabs.sendMessage(tabId, { type, offsetY });
-  if (response.error) throw new Error(response.error);
+  const response = await sendCaptureMessage(tabId, { type, offsetY });
+  if (response?.error) throw new Error(response.error);
+  if (!response?.rect)
+    throw new Error("Game tab did not return capture bounds.");
   return response.rect;
 }
 async function checkTab(tab: chrome.tabs.Tab, href: string) {
@@ -20,6 +41,8 @@ export async function captureBoard(tab: chrome.tabs.Tab) {
   try {
     let rect = await rectFor(tab.id!, "prepareCapture"),
       covered = 0;
+    if (tab.url !== rect.href)
+      throw new Error("Game tab changed during capture.");
     const initial = rect;
     let canvas: OffscreenCanvas | undefined;
     for (let slice = 0; slice < 30; slice++) {
@@ -83,7 +106,7 @@ export async function captureBoard(tab: chrome.tabs.Tab) {
     throw new Error("Board exceeds the capture limit.");
   } finally {
     try {
-      await api.tabs.sendMessage(tab.id!, { type: "restoreCapture" });
+      await sendCaptureMessage(tab.id!, { type: "restoreCapture" });
     } catch {}
   }
 }

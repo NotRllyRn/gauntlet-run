@@ -24,8 +24,14 @@ for (const target of ["chrome", "firefox"]) {
   // Remove only generated files, then rebuild from explicit entrypoints.
   for (const entry of await fs.readdir(dir))
     await fs.rm(`${dir}/${entry}`, { recursive: true, force: true });
-  for (const file of ["dashboard.html", "popup.html", "dashboard.css"])
+  for (const file of [
+    "dashboard.html",
+    "popup.html",
+    "dashboard.css",
+    "theme-init.js",
+  ])
     await fs.copyFile(`extension/${file}`, `${dir}/${file}`);
+  await fs.cp("extension/fonts", `${dir}/fonts`, { recursive: true });
   await build({
     entryPoints: {
       background: "src/background.ts",

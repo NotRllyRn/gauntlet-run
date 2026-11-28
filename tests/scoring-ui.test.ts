@@ -21,8 +21,8 @@ test("dashboard and popup update running points beside existing timers", async (
         const run = newRun(["wordle", "globle"], false, games, now);
         renderRun(run);
         assert.equal(
-          window.document.getElementById("score")!.textContent,
-          "Score: 0 / 10000 (provisional)",
+          window.document.getElementById("score-val")!.textContent,
+          "0",
         );
         observe(
           run,
@@ -37,29 +37,24 @@ test("dashboard and popup update running points beside existing timers", async (
         );
         renderRun(run);
         assert.equal(
-          window.document.getElementById("score")!.textContent,
-          "Score: 1000 / 10000 (provisional)",
+          window.document.getElementById("score-val")!.textContent,
+          "1,000",
         );
         assert(
           window.document
             .getElementById("game-list")!
-            .textContent!.includes("1000 points"),
+            .textContent!.includes("1000"),
         );
-        assert(
-          window.document
-            .getElementById("elapsed")!
-            .textContent!.includes("Total time:"),
+        assert.match(
+          window.document.getElementById("elapsed")!.textContent!,
+          /^\d+:\d{2}/,
         );
-        assert(
-          window.document
-            .getElementById("time-wordle")!
-            .textContent!.includes("Game time:"),
-        );
+        assert(window.document.getElementById("time-wordle"));
         pause(run, now + 2);
         renderRun(JSON.parse(JSON.stringify(run)));
         assert.equal(
-          window.document.getElementById("score")!.textContent,
-          "Score: 1000 / 10000 (provisional)",
+          window.document.getElementById("score-val")!.textContent,
+          "1,000",
         );
         assert.equal(
           window.document.getElementById("pause")!.textContent,

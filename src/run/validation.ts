@@ -6,6 +6,9 @@ export function validObservation(value: unknown): value is Observation {
     typeof s.game === "string" &&
     typeof s.puzzleId === "string" &&
     s.puzzleId.length < 200 &&
+    (s.loadedDay === undefined ||
+      (typeof s.loadedDay === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(s.loadedDay))) &&
     Number.isInteger(s.progress) &&
     s.progress >= 0 &&
     s.progress <= 10000 &&

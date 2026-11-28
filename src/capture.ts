@@ -12,19 +12,23 @@ let watchdog: ReturnType<typeof setTimeout>;
 export let captureActive = false;
 export const restoreCapture = () => {
   captureActive = false;
-  if (!saved) return;
   clearTimeout(watchdog);
-  for (const [el, style] of saved.styles)
+  document
+    .getElementById("gauntlet-run-complete-banner")
+    ?.style.removeProperty("display");
+  if (!saved) return;
+  const session = saved;
+  saved = null;
+  for (const [el, style] of session.styles)
     style === null
       ? el.removeAttribute("style")
       : el.setAttribute("style", style);
-  saved.scroller?.scrollTo({
-    left: saved.scrollLeft,
-    top: saved.scrollTop,
+  session.scroller?.scrollTo({
+    left: session.scrollLeft,
+    top: session.scrollTop,
     behavior: "instant",
   });
-  window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
-  saved = null;
+  window.scrollTo({ left: session.x, top: session.y, behavior: "instant" });
 };
 function renewWatchdog() {
   clearTimeout(watchdog);
@@ -82,6 +86,7 @@ export function capturePosition(): CaptureRect {
 export async function captureSlice(offsetY = 0): Promise<CaptureRect> {
   if (!saved || !Number.isFinite(offsetY) || offsetY < 0)
     throw new Error("Invalid capture offset.");
+  const session = saved;
   renewWatchdog();
   const rect = saved.target.getBoundingClientRect();
   if (saved.scroller) {
@@ -102,9 +107,21 @@ export async function captureSlice(offsetY = 0): Promise<CaptureRect> {
     });
   }
   await new Promise((r) => setTimeout(r, 250));
-  await new Promise<void>((r) =>
-    requestAnimationFrame(() => requestAnimationFrame(() => r())),
-  );
+  await new Promise<void>((resolve) => {
+    let frame: number;
+    const finish = () => {
+      clearTimeout(timer);
+      if (typeof cancelAnimationFrame === "function")
+        cancelAnimationFrame(frame);
+      resolve();
+    };
+    const timer = setTimeout(finish, 1500);
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(finish);
+    });
+  });
+  if (saved !== session)
+    throw new Error("Capture session expired. Retry capture.");
   return capturePosition();
 }
 export async function prepareCapture(adapter: Adapter): Promise<CaptureRect> {
@@ -137,12 +154,14 @@ export async function prepareCapture(adapter: Adapter): Promise<CaptureRect> {
     scrollTop: scroller?.scrollTop ?? 0,
   };
   renewWatchdog();
-  if (adapter.overlays)
-    document.querySelectorAll<HTMLElement>(adapter.overlays).forEach((el) => {
-      if (el === target || el.contains(target)) return;
-      saved!.styles.push([el, el.getAttribute("style")]);
-      el.style.setProperty("display", "none", "important");
-    });
+  const overlaySelector = adapter.overlays
+    ? `${adapter.overlays}, #gauntlet-run-complete-banner`
+    : "#gauntlet-run-complete-banner";
+  document.querySelectorAll<HTMLElement>(overlaySelector).forEach((el) => {
+    if (el === target || el.contains(target)) return;
+    saved!.styles.push([el, el.getAttribute("style")]);
+    el.style.setProperty("display", "none", "important");
+  });
   if (adapter.captureBackground && adapter.revealSelector)
     document
       .querySelectorAll<HTMLElement>(adapter.revealSelector)

@@ -17,6 +17,7 @@ export const games: Game[] = [
     url: "https://www.nytimes.com/games/wordle/index.html",
     matches: ["https://www.nytimes.com/games/wordle*"],
     aliases: ["https://www.nytimes.com/games/wordle/"],
+    excludedQueryParams: ["gameDate"],
     adapter: wordle,
   },
   {

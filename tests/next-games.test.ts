@@ -140,3 +140,35 @@ test("Angle proximity thresholds, direction and loss share match native format",
     );
   }
 });
+
+test("Lewdle never relabels an open board across its 04:00 UTC reset", () => {
+  const fixture = adapterFixtures.lewdle;
+  const w = new JSDOM(fixture.complete.html, { url: "https://example.com" })
+    .window;
+  const fresh = new JSDOM(fixture.complete.html, { url: "https://example.com" })
+    .window;
+  try {
+    for (const page of [w, fresh])
+      for (const [k, v] of Object.entries(fixture.complete.storage))
+        page.localStorage.setItem(k, JSON.stringify(v));
+    const before = new Date("2026-10-30T03:59:59Z"),
+      after = new Date("2026-10-30T04:00:00Z");
+    const first = lewdle.read(w.document, w.localStorage, before)!;
+    assert.equal(first.complete, true);
+    assert.equal(lewdle.read(w.document, w.localStorage, after), null);
+    assert.equal(
+      lewdle.read(fresh.document, fresh.localStorage, after)?.puzzleId,
+      "lewdle:1746",
+    );
+    assert.notEqual(first.puzzleId, "lewdle:1746");
+  } finally {
+    w.close();
+    fresh.close();
+  }
+});
+
+test("Angle checkpoint has only deltas; full target and guesses stay in spoiler", () => {
+  const r = read("angle")!;
+  assert.deepEqual(r.checkpoint, { deltas: [-101, 0] });
+  assert.equal((r.spoiler as any).angle, 101);
+});

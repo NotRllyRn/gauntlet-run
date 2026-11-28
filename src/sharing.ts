@@ -8,7 +8,6 @@ export function shareHeader(run: Run): string {
       month: "short",
       day: "numeric",
       year: "2-digit",
-      timeZone: "UTC",
     })
     .replace(",", "");
   return `GAUNTLET RUN · v7 ${date} · score: ${points(scoreRun(run).total)} · time: ${duration(run.clock.totalMs)}`;
@@ -106,7 +105,12 @@ export async function spoilerImage(
     if (source) {
       const image = new Image();
       image.src = source;
-      await image.decode();
+      try {
+        await image.decode();
+      } catch {
+        ctx.fillText("Screenshot unavailable", x + 22, y + 150);
+        continue;
+      }
       const scale = Math.min(496 / image.width, 450 / image.height);
       ctx.drawImage(
         image,

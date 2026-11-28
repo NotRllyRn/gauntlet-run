@@ -67,6 +67,14 @@ for (const game of games) {
       observe(run, after, 300);
       assert.equal(JSON.stringify(run), durable);
       for (const secret of fixture.spoilers) {
+        assert(
+          !JSON.stringify(before.checkpoint).includes(secret),
+          `${game.id}: partial checkpoint contains ${secret}`,
+        );
+        assert(
+          !JSON.stringify(after.checkpoint).includes(secret),
+          `${game.id}: complete checkpoint contains ${secret}`,
+        );
         assert(!after.shareText!.includes(secret));
         assert(!summary(run).includes(secret));
       }

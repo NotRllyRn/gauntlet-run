@@ -44,7 +44,7 @@ export const angle: Adapter = {
       puzzleId: `angle:${day}`,
       progress: guesses.length,
       complete: false,
-      checkpoint: { guesses: guesses.map((g) => ({ ...g })) },
+      checkpoint: { deltas: guesses.map((g) => g.delta) },
     };
     const panel = doc.querySelector('[data-testid="final-screen"]');
     if (!guesses.length || !panel) return base;

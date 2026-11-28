@@ -18,6 +18,8 @@ test("daily routes and home aliases match without accepting other games or origi
     "minecraftle",
   );
   for (const url of [
+    "https://www.nytimes.com/games/wordle/?gameDate=2026-01-01",
+    "https://www.nytimes.com/games/wordle/index.html?gameDate=",
     "https://minecraftle.zachmanson.com/?random=true",
     "https://minecraftle.zachmanson.com/?random=",
     "https://minecraftle.zachmanson.com/stats",

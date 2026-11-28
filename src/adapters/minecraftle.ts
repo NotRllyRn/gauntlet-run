@@ -5,7 +5,6 @@ const resultSelector = '[id^="headlessui-dialog-panel"]';
 export const minecraftle: Adapter = {
   captureBackground: true,
   boardSelector: "#guesses",
-  resultSelector,
   overlays: '[role="dialog"], #headlessui-portal-root',
   read(doc, _storage, now) {
     if (new URL(doc.URL).searchParams.has("random")) return null;

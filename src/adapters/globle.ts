@@ -43,10 +43,9 @@ export const globle: Adapter = {
     const result = {
       game: "globle",
       puzzleId: `globle:${day}`,
-      ready: true,
       complete: Boolean(complete),
       progress: count,
-      checkpoint: { countries: [...guesses.countries] },
+      checkpoint: { guesses: count },
     };
     if (!complete || !stats) return result;
     const avg =

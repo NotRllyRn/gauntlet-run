@@ -1,5 +1,5 @@
 // Bundled into a test-only extension page, never into release builds.
-import { scoreRun, scoreLabel } from "../src/scoring.ts";
+import { points, scoreRun } from "../src/scoring.ts";
 import { games } from "../src/games.ts";
 import { spoilerImage, summary } from "../src/sharing.ts";
 const api = globalThis.browser || chrome;
@@ -201,6 +201,9 @@ async function main() {
       });
       const controllerTab = await api.tabs.getCurrent();
       await api.tabs.update(controllerTab.id, { active: true });
+      const expectedScore = Number(
+        points(scoreRun(finished).total),
+      ).toLocaleString();
       for (const page of ["dashboard", "popup"]) {
         const frame = document.createElement("iframe");
         frame.src = api.runtime.getURL(`${page}.html`);
@@ -209,8 +212,8 @@ async function main() {
         for (
           let i = 0;
           i < 40 &&
-          frame.contentDocument.getElementById("score").textContent !==
-            scoreLabel(finished);
+          frame.contentDocument.getElementById("score-val").textContent !==
+            expectedScore;
           i++
         )
           await sleep(100);
@@ -232,14 +235,16 @@ async function main() {
         frame.contentWindow.focus();
         const doc = frame.contentDocument;
         assert(
-          doc.getElementById("score").textContent === scoreLabel(finished),
+          doc.getElementById("score-val").textContent === expectedScore,
           `${page} shows total`,
         );
-        if (page === "dashboard")
+        if (page === "dashboard") {
+          doc.getElementById("dtab-share").click();
           assert(
             doc.getElementById("summary").textContent === summary(finished),
             "Dashboard shows canonical summary",
           );
+        }
         let copied;
         Object.defineProperty(
           frame.contentWindow.navigator.clipboard,
@@ -262,13 +267,15 @@ async function main() {
         for (
           let i = 0;
           i < 100 &&
-          doc.getElementById("copy-status").textContent !== "Image copied.";
+          doc.getElementById("copy-status").textContent !==
+            "Spoiler image copied.";
           i++
         )
           await sleep(100);
         assert(
-          doc.getElementById("copy-status").textContent === "Image copied.",
-          `${page} image copy: ${doc.getElementById("error").textContent}`,
+          doc.getElementById("copy-status").textContent ===
+            "Spoiler image copied.",
+          `${page} image copy: ${doc.getElementById("action-error").textContent}`,
         );
         frame.remove();
       }

@@ -1,132 +1,187 @@
 import type { Adapter } from "../types";
 import { readJSON } from "../utils";
-interface Guess {
-  guess: string;
-  closeness: "guess-win" | "guess-near" | "guess-far";
-  direction: "&check;" | "&uarr;" | "&darr;";
+
+interface CheckoutRound {
+  productId: number;
+  name?: string;
+  short?: string;
+  image?: string;
+  guessCents: number;
+  actualCents: number;
+  diffCents: number;
 }
-interface State {
+interface CheckoutState {
+  version?: number;
   gameNumber: number;
-  guesses: Guess[];
-  hasWon: boolean;
+  productIds?: number[];
+  rounds: CheckoutRound[];
+  phase: "guessing" | "awaitingNext" | "complete";
+  completedAt?: string | null;
+  totalCents?: number;
+  rating?: string;
 }
-// Match the site's local-midnight epoch and ceil-based puzzle numbering exactly.
-export const costcodleNumber = (now: Date) =>
-  Math.ceil((now.getTime() - new Date(2023, 8, 21).getTime()) / 86400000) + 1;
+
+const COSTCODLE_EPOCH_UTC = Date.UTC(2023, 8, 21);
+export const CHECKOUT_LAUNCH_GAME = 1148;
+
+export const RATINGS: ReadonlyArray<readonly [number, string]> = [
+  [500, "EXECUTIVE MEMBER"],
+  [1500, "GOLD STAR MEMBER"],
+  [3000, "BULK BUYER"],
+  [6000, "FREE SAMPLE HUNTER"],
+  [15000, "LOST IN AISLE 12"],
+  [Infinity, "FORGOT YOUR CARD"],
+];
+
+export function costcodleNumber(now: Date): number {
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.floor((today - COSTCODLE_EPOCH_UTC) / 86400000) + 2;
+}
+
+export function checkoutGameNumber(gameNumber: number): number {
+  return Math.max(1, gameNumber - CHECKOUT_LAUNCH_GAME + 1);
+}
+
+export function ratingForTotal(totalCents: number): string {
+  return RATINGS.find(([max]) => totalCents <= max)![1];
+}
+
+function formatMoney(cents: number): string {
+  return (
+    "$" +
+    (cents / 100).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+  );
+}
+
+function shareLead(rating: string, totalCents: number): string {
+  const off = formatMoney(totalCents);
+  switch (rating) {
+    case "EXECUTIVE MEMBER":
+      return `I became a Costcodle Executive Member with a total off of ${off}!`;
+    case "GOLD STAR MEMBER":
+      return `I earned my Costcodle Gold Star on today's Costcodle with a total off of ${off}!`;
+    case "BULK BUYER":
+      return `Went full Bulk Buyer on today's Costcodle and walked out ${off} off the mark!`;
+    case "FREE SAMPLE HUNTER":
+      return `Today's Costcodle had me hunting free samples with a ${off} total off!`;
+    case "LOST IN AISLE 12":
+      return `Today's Costcodle had me lost in aisle 12 with a ${off} total off!`;
+    case "FORGOT YOUR CARD":
+      return `Forgot my Costcodle card on today's Costcodle and left ${off} on the table!`;
+    default:
+      return `I earned ${rating} on today's Costcodle with a total off of ${off}!`;
+  }
+}
+
+function buildShareText(checkoutNum: number, rounds: CheckoutRound[]): string {
+  const totalCents = rounds.reduce((sum, r) => sum + r.diffCents, 0);
+  const rating = ratingForTotal(totalCents);
+  const lines = rounds.map(
+    (r, i) =>
+      `${i + 1}. ${r.short || r.name || `Item ${r.productId || i + 1}`} — off ${formatMoney(r.diffCents)}`,
+  );
+  return [
+    shareLead(rating, totalCents),
+    "",
+    `Costcodle Checkout #${checkoutNum}`,
+    ...lines,
+    "",
+    "Play now at https://www.costcodle.com",
+  ].join("\n");
+}
+
+function validRound(r: unknown): r is CheckoutRound {
+  if (!r || typeof r !== "object") return false;
+  const round = r as CheckoutRound;
+  return (
+    Number.isInteger(round.guessCents) &&
+    round.guessCents >= 0 &&
+    Number.isInteger(round.actualCents) &&
+    round.actualCents > 0 &&
+    Number.isInteger(round.diffCents) &&
+    round.diffCents === Math.abs(round.guessCents - round.actualCents)
+  );
+}
+
 export const costcodle: Adapter = {
-  captureBackground: true,
-  boardSelector: "#game-container",
-  overlays: ".overlay, #share-toast, #warning-toast",
+  captureBackground: false,
+  boardSelector: 'section.view[data-mode="checkout"] #board',
+  resultSelector: "#end-modal:not([hidden]) .paper-card.final",
+  overlays: "",
   read(doc, storage, now) {
-    if (!doc.querySelector("#game-container #guesses-container")) return null;
-    const state = readJSON<State>(storage, "state");
-    if (
-      !state ||
-      state.gameNumber !== costcodleNumber(now) ||
-      typeof state.hasWon !== "boolean" ||
-      !Array.isArray(state.guesses) ||
-      state.guesses.length > 6
-    )
+    if (!doc.querySelector('section.view[data-mode="checkout"] #board'))
       return null;
-    const guesses = state.guesses;
-    if (
-      guesses.some(
-        (g) =>
-          !g ||
-          typeof g.guess !== "string" ||
-          !/^\d+\.\d{2}$/.test(g.guess) ||
-          !Number.isFinite(Number(g.guess)) ||
-          !["guess-win", "guess-near", "guess-far"].includes(g.closeness) ||
-          !["&check;", "&uarr;", "&darr;"].includes(g.direction) ||
-          (g.closeness === "guess-win") !== (g.direction === "&check;"),
-      )
-    )
-      return null;
-    if (
-      guesses.slice(0, -1).some((g) => g.closeness === "guess-win") ||
-      state.hasWon !== (guesses.at(-1)?.closeness === "guess-win")
-    )
-      return null;
-    for (let i = 0; i < guesses.length; i++) {
-      const row = doc.getElementById(String(i + 1)),
-        g = guesses[i];
-      if (
-        row?.querySelector(".guess-value-container")?.textContent !==
-          `$${g.guess}` ||
-        !row.querySelector(`.guess-direction-container.${g.closeness}`)
-      )
-        return null;
-    }
+    const expectedGame = costcodleNumber(now);
+    const state = ["checkoutState", "checkoutState:bak"]
+      .map((key) => readJSON<CheckoutState>(storage, key))
+      .find(
+        (candidate): candidate is CheckoutState =>
+          !!candidate &&
+          candidate.gameNumber === expectedGame &&
+          Array.isArray(candidate.rounds) &&
+          candidate.rounds.length <= 5 &&
+          ["guessing", "awaitingNext", "complete"].includes(candidate.phase) &&
+          candidate.rounds.every(validRound),
+      );
+    if (!state) return null;
+
+    const checkoutNum = checkoutGameNumber(state.gameNumber);
     const base = {
       game: "costcodle",
-      puzzleId: `costcodle:${state.gameNumber}`,
-      progress: guesses.length,
+      puzzleId: `costcodle-checkout:${checkoutNum}`,
+      progress: state.rounds.length,
       complete: false,
-      checkpoint: { guesses: guesses.map((g) => ({ ...g })) },
+      checkpoint: {
+        phase: state.phase,
+        rounds: state.rounds.map((r) => ({
+          productId: r.productId,
+          diffCents: r.diffCents,
+        })),
+      },
     };
+
+    if (state.phase !== "complete" || state.rounds.length !== 5) return base;
+
+    const modal = doc.querySelector("#end-modal:not([hidden]) #final-sheet");
+    if (!modal) return base;
+    const title = modal.querySelector("#f-title")?.textContent?.trim() ?? "";
+    const totalText =
+      modal.querySelector(".f-total .f-amt")?.textContent?.trim() ?? "";
+    const totalCents = state.rounds.reduce((sum, r) => sum + r.diffCents, 0);
+    const formattedTotal = formatMoney(totalCents);
+    const receipt = title.match(/#(\d+)\b/);
     if (
-      !guesses.length ||
-      (!state.hasWon && guesses.length < 6) ||
-      !doc.querySelector("#share-button")
+      !receipt ||
+      Number(receipt[1]) !== checkoutNum ||
+      totalText !== formattedTotal
     )
       return base;
-    const result = doc.querySelector("#game-stats")?.textContent ?? "",
-      priceText = result.match(/The price was \$(\d+(?:\.\d+)?)/)?.[1];
-    if (
-      !priceText ||
-      !result.includes(state.hasWon ? "You win!" : "Better luck next time!")
-    )
-      return base;
-    const price = Number(priceText);
-    if (
-      price <= 0 ||
-      guesses.some((g) => {
-        const error = ((Number(g.guess) * 100) / (price * 100)) * 100 - 100;
-        const closeness =
-          Math.abs(error) <= 5
-            ? "guess-win"
-            : Math.abs(error) <= 25
-              ? "guess-near"
-              : "guess-far";
-        const direction =
-          closeness === "guess-win"
-            ? "&check;"
-            : error < 0
-              ? "&uarr;"
-              : "&darr;";
-        return g.closeness !== closeness || g.direction !== direction;
-      })
-    )
-      return base;
-    const score = `${state.hasWon ? guesses.length : "X"}/6`;
-    const grid = guesses
-      .map(
-        (g) =>
-          (g.direction === "&check;"
-            ? "✅"
-            : g.direction === "&uarr;"
-              ? "⬆️"
-              : "⬇️") +
-          (g.closeness === "guess-far"
-            ? "🟥"
-            : g.closeness === "guess-near"
-              ? "🟨"
-              : ""),
-      )
-      .join("\n");
+
+    const rating = ratingForTotal(totalCents);
     return {
       ...base,
       complete: true,
-      outcome: state.hasWon ? "won" : "lost",
-      score,
-      guesses: guesses.length,
-      metrics: { guesses: guesses.length, maxGuesses: 6 },
-      shareText: `Costcodle #${state.gameNumber} ${score}\n${grid}\nhttps://costcodle.com`,
+      outcome: "completed",
+      score: `${formattedTotal} off`,
+      metrics: {
+        totalOffCents: totalCents,
+        rounds: state.rounds.length,
+      },
+      shareText: buildShareText(checkoutNum, state.rounds),
       shareSource: "reconstructed-from-saved-results",
       spoiler: {
-        product: doc.querySelector("#product-info")?.textContent ?? "",
-        price,
-        guesses: guesses.map((g) => ({ ...g })),
+        rating,
+        totalCents,
+        rounds: state.rounds.map((r) => ({
+          productId: r.productId,
+          name: r.name ?? "",
+          guessCents: r.guessCents,
+          actualCents: r.actualCents,
+          diffCents: r.diffCents,
+        })),
       },
     };
   },

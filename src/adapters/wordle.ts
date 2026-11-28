@@ -35,21 +35,28 @@ export const wordle: Adapter = {
     // Current Wordle stores settings per account; choose the newest settings record.
     const records = Object.keys(storage)
       .filter((k) => k.startsWith("games-settings-wordleV2/"))
-      .flatMap(
-        (k) =>
-          readJSON<{
-            states: {
-              puzzleId: string;
-              timestamp: number;
-              data: {
-                hardMode?: boolean;
-                darkMode?: boolean;
-                colorblindMode?: boolean;
-              };
-            }[];
-          }>(storage, k)?.states || [],
+      .flatMap((k) => {
+        const parsed = readJSON<{
+          states?: {
+            puzzleId: string;
+            timestamp: number;
+            data: {
+              hardMode?: boolean;
+              darkMode?: boolean;
+              colorblindMode?: boolean;
+            };
+          }[];
+        }>(storage, k);
+        return Array.isArray(parsed?.states) ? parsed.states : [];
+      })
+      .filter(
+        (s) =>
+          s &&
+          typeof s === "object" &&
+          s.puzzleId === "settings" &&
+          s.data &&
+          typeof s.data === "object",
       )
-      .filter((s) => s.puzzleId === "settings" && s.data)
       .sort((a, b) => b.timestamp - a.timestamp);
     const settings = records[0]?.data || {};
     const hardMode = settings.hardMode === true;
@@ -67,11 +74,9 @@ export const wordle: Adapter = {
     return {
       game: "wordle",
       puzzleId: `wordle:${day}`,
-      ready: true,
       complete,
       progress: settled.length,
       checkpoint: {
-        words: rows.slice(0, settled.length).map((r) => r.textContent || ""),
         states: settled,
       },
       ...(complete
