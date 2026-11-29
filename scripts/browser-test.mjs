@@ -228,10 +228,7 @@ for (const target of process.argv[2]
     const share = PNG.sync.read(
       Buffer.from(done.shareImage.split(",")[1], "base64"),
     );
-    assert.deepEqual(
-      [share.width, share.height],
-      [1200, 200 + Math.ceil(Object.keys(browserFixtures).length / 2) * 650],
-    );
+    assert.deepEqual([share.width, share.height], [3840, 2160]);
     console.log(
       `PASS ${target}: partial progress, manual tabs, Next, research exclusion, pause/resume, actual browser restart, reverse-order completion, clean captures, canonical exports.`,
     );
