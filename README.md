@@ -6,18 +6,18 @@ A free **Chrome & Edge** extension that turns Wordle, Globle, and 8 more daily g
 
 **[Install for Chrome / Edge](#install-chrome--edge)** · **[Download latest ZIP](https://github.com/NotRllyRn/gauntlet-run/releases/latest/download/gauntlet-chrome.zip)**
 
-![Gauntlet Run 16:9 board export card showing all ten daily games, final score, and timings](docs/assets/export-card.png)
+![Gauntlet Run in play, auto-advance transition, and spoiler-free sharing](docs/assets/extension-states.png)
 
 ## Why play with Gauntlet Run
 
 - **10 daily games, zero tab juggling:** Wordle, Globle, Krillion, Minecraftle, Lewdle, Angle, Costcodle, Guess the Audio, GuessThe.Game, and Poople. Play in any order, shuffle, or pick just your favorites.
 - **Auto-saves & opens the next game:** Finish a puzzle and Gauntlet Run records your score, captures the board, and opens the next game automatically.
 - **Fair dual timers & 10,000-point score:** Total time tracks the run (pauses excluded); each game's timer counts only while its tab is focused. Up to 1,000 pts per game — fewer guesses earn more points ([scoring rules](docs/scoring.md)).
-- **Share with or without spoilers:** Copy a spoiler-free score list for group chats, or copy/download the 16:9 board card above.
+- **Share with or without spoilers:** Copy a spoiler-free score list for group chats, or copy/download the 16:9 board card below.
 
 *Privacy: Runs and screenshots stay on your device — no account, no telemetry, no uploads (only a once-daily GitHub release check; no game data sent).*
 
-![Gauntlet Run in play, auto-advance transition, and spoiler-free sharing](docs/assets/extension-states.png)
+![Gauntlet Run 16:9 board export card showing all ten daily games, final score, and timings](docs/assets/export-card.png)
 
 ## Install (Chrome / Edge)
 
