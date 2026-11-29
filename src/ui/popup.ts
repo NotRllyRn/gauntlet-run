@@ -52,13 +52,12 @@ function renderTransition(current: Run): void {
 function syncStopConfirm(): void {
   const active = isActiveRun(run);
   if (!active) confirmingStop = false;
-  element("transport-row").hidden = confirmingStop;
-  element("stop-confirm").hidden = !confirmingStop;
-  if (confirmingStop && run) {
-    const left = run.order.filter((id) => !run!.games[id]?.result).length;
-    element("stop-confirm-text").textContent =
-      `End now? ${left} unfinished game${left === 1 ? "" : "s"} will score 0.`;
-  }
+  const ask = element("stop-ask");
+  const cf = element("stop-confirm");
+  const ended = document.getElementById("run-ended-label");
+  ask.hidden = !active || confirmingStop;
+  cf.hidden = !active || !confirmingStop;
+  if (ended) ended.hidden = active || !run;
 }
 
 function syncView(): void {
@@ -69,7 +68,6 @@ function syncView(): void {
     lastRunStatus !== "complete" && run?.status === "complete";
   lastRunStatus = run?.status ?? null;
 
-  // If the run finishes while Settings is open, switch back to Run results.
   if (justCompleted) activeTab = "run";
 
   const shouldAutoClose =
@@ -84,14 +82,10 @@ function syncView(): void {
   const active = isActiveRun(run);
   element("controls-live").hidden = !active;
   element("controls-idle").hidden = active;
-  // Show share controls only on finished runs so Live popup stays compact under 600px.
-  element("controls-share").hidden = !run || active;
   syncStopConfirm();
 
   const tabRun = element<HTMLButtonElement>("tab-run");
   const tabSettings = element<HTMLButtonElement>("tab-settings");
-  tabRun.className = activeTab === "run" ? "active" : "";
-  tabSettings.className = activeTab === "settings" ? "active" : "";
   tabRun.setAttribute("aria-selected", String(activeTab === "run"));
   tabSettings.setAttribute("aria-selected", String(activeTab === "settings"));
   tabRun.tabIndex = activeTab === "run" ? 0 : -1;
@@ -99,7 +93,6 @@ function syncView(): void {
 
   if (transitioning && run) renderTransition(run);
 
-  // Restore normal view BEFORE attempting close so a refused close (e.g. normal tab) never traps the user.
   if (shouldAutoClose) window.close();
 }
 
@@ -149,6 +142,7 @@ onClick("stop-cancel", () => {
 });
 element("stop-confirm").onkeydown = (e) => {
   if (e.key === "Escape") {
+    e.preventDefault();
     confirmingStop = false;
     syncStopConfirm();
     element("stop-ask").focus();
@@ -160,7 +154,6 @@ onClick("dashboard-from-settings", openDash);
 
 onClick("start", async () => {
   showActionError("");
-  // Request inside the click gesture, before reading asynchronous settings.
   if (!(await api.permissions.request({ origins: ["<all_urls>"] })))
     throw new Error("Screenshot access is required.");
   const { settings } = (await api.storage.local.get("settings")) as {

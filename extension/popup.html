@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en" data-theme="keycap">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=400" />
     <title>Gauntlet Run</title>
-    <script src="theme-init.js"></script>
     <link rel="stylesheet" href="dashboard.css" />
   </head>
-  <body class="popup">
-    <main>
+  <body class="popup-body">
+    <main class="popup">
       <div id="update-banner" class="update-banner" hidden>
         <span id="update-text">Update available</span>
         <span class="update-links">
@@ -20,33 +20,61 @@
         </span>
       </div>
 
-      <header id="popup-tabs" class="popup-head-bar">
+      <header id="popup-tabs" class="top">
         <div class="brand">
-          <span class="brand-mark">10</span>
-          <span>Gauntlet Run</span>
+          <svg
+            class="mark"
+            width="22"
+            height="22"
+            viewBox="0 0 22 22"
+            aria-hidden="true"
+          >
+            <rect width="22" height="22" rx="6" class="mark-bg" />
+            <circle
+              cx="11"
+              cy="11"
+              r="5.6"
+              fill="none"
+              class="mark-trk"
+              stroke-width="2"
+              stroke-dasharray="3.1 1.3"
+              transform="rotate(-83 11 11)"
+            />
+            <circle
+              cx="16.6"
+              cy="11"
+              r="2.1"
+              class="mark-run"
+              transform="rotate(-90 11 11)"
+            />
+          </svg>
+          <span class="brand-name">Gauntlet Run</span>
+          <span class="status" id="status" role="status">
+            <i aria-hidden="true"></i>
+            <span id="run-title">Ready</span>
+          </span>
         </div>
-        <div class="seg" role="tablist" aria-label="Popup views">
+        <nav class="tabs" role="tablist" aria-label="View">
           <button
             id="tab-run"
-            type="button"
             role="tab"
-            class="active"
             aria-selected="true"
             aria-controls="view-run"
+            type="button"
           >
             Run
           </button>
           <button
             id="tab-settings"
-            type="button"
             role="tab"
             tabindex="-1"
             aria-selected="false"
             aria-controls="view-settings"
+            type="button"
           >
             Settings
           </button>
-        </div>
+        </nav>
       </header>
 
       <!-- State 2: Saving result & automatically opening next game -->
@@ -57,87 +85,240 @@
         <div class="transition-bar" aria-hidden="true"></div>
         <div class="transition-metrics">
           <span id="transition-score" aria-live="polite"></span>
-          <span id="transition-elapsed"></span>
+          <span id="transition-elapsed" class="mono"></span>
         </div>
         <p class="transition-note">
           Closes automatically once the next game opens.
         </p>
       </section>
 
-      <!-- State 1 (Live / Idle / Paused) & State 3 (Finished Results) -->
+      <!-- Primary Run View -->
       <section id="view-run" role="tabpanel" aria-labelledby="tab-run">
-        <div class="run-header">
-          <div class="rh-top">
-            <span class="status-pill">
-              <span id="status-led" class="led" aria-hidden="true"></span>
-              <span id="run-title">Ready to play</span>
+        <section class="hero" aria-label="Run summary">
+          <div
+            class="ring"
+            id="progress-ring"
+            role="img"
+            aria-label="0 of 10 games done"
+          >
+            <svg
+              id="progress-ring-svg"
+              width="60"
+              height="60"
+              viewBox="0 0 60 60"
+              aria-hidden="true"
+            ></svg>
+            <span class="ring-label" aria-hidden="true">
+              <span class="ring-n">
+                <span id="ring-done">0</span><small id="ring-total">/10</small>
+              </span>
+              <span class="ring-sub">done</span>
             </span>
-            <span id="run-date" class="mono"></span>
           </div>
-          <div class="rh-main">
-            <div id="elapsed" class="clock-big">00:00</div>
-            <div class="rh-stats">
-              <div>Score<b id="score-val">0</b></div>
-              <div>Done<b id="solved-val">0/10</b></div>
-            </div>
+          <div class="metrics">
+            <span class="lbl">Total time</span>
+            <span class="lbl r">Score</span>
+            <span id="elapsed" class="big">00:00</span>
+            <span id="score-val" class="big sm r">0</span>
+            <span id="run-date" class="sub"></span>
+            <span class="sub r">/ 10,000</span>
           </div>
-          <div class="rh-sub">
-            <span id="now-playing">Start a run to begin today's gauntlet</span>
-            <span id="now-clock" class="mono"></span>
+        </section>
+
+        <section id="active-strip" class="strip is-muted" aria-label="Now playing">
+          <div class="now">
+            <span class="now-dot" aria-hidden="true"></span>
+            <span class="now-txt">
+              <span id="now-label" class="now-lbl">Ready to play</span>
+              <span id="now-playing" class="now-name">10 daily games</span>
+            </span>
           </div>
-        </div>
+          <div class="now-r">
+            <span id="now-clock" class="now-time mono"></span>
+            <button id="open-active" class="open" type="button" hidden>
+              Open tab
+              <svg
+                width="10"
+                height="10"
+                viewBox="0 0 10 10"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3.5 2h4.5v4.5M8 2L2.5 7.5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+        </section>
 
         <div id="pause-banner" class="banner-msg warn" hidden></div>
         <div id="action-error" class="banner-msg err" role="alert" hidden></div>
 
-        <div id="game-list" class="game-grid"></div>
+        <section id="game-list" class="grid" aria-label="Games"></section>
 
-        <div class="action-bar">
-          <!-- Live / Paused controls -->
-          <div id="controls-live" hidden>
-            <div id="transport-row" class="action-row">
-              <button id="pause" type="button" class="btn">Pause</button>
-              <button id="next" type="button" class="btn dark">Next game</button>
-              <button id="stop-ask" type="button" class="btn danger">
-                End run
-              </button>
-            </div>
-            <div id="stop-confirm" class="confirm-bar" hidden>
-              <span id="stop-confirm-text">End this run now?</span>
-              <button id="stop" type="button" class="btn danger armed sm">
-                End
-              </button>
-              <button id="stop-cancel" type="button" class="btn sm">Keep</button>
-            </div>
+        <section class="ctl" aria-label="Run controls">
+          <div id="controls-live" class="row" hidden>
+            <button id="next" class="btn btn-primary" type="button">
+              Next game <span aria-hidden="true">→</span>
+            </button>
+            <button id="pause" class="btn btn-sec" type="button">Pause</button>
           </div>
-
-          <!-- Idle / Finished controls -->
-          <div id="controls-idle">
-            <button id="start" type="button" class="btn primary big">
+          <div id="controls-idle" class="row">
+            <button id="start" class="btn btn-primary" type="button">
               Start run
             </button>
           </div>
-
-          <!-- Shown only when run is finished -->
-          <div id="controls-share" class="action-row" hidden>
-            <button id="copy" type="button" class="btn dark" disabled>
-              Copy summary
+          <div class="row" role="group" aria-label="Share">
+            <button
+              id="copy"
+              class="btn btn-share"
+              type="button"
+              data-label="Copy summary"
+              disabled
+            >
+              <svg
+                class="ico"
+                width="13"
+                height="13"
+                viewBox="0 0 14 14"
+                aria-hidden="true"
+              >
+                <rect
+                  x="4.5"
+                  y="4.5"
+                  width="7.5"
+                  height="7.5"
+                  rx="1.6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                />
+                <path
+                  d="M9.5 2.5V2a.9.9 0 0 0-.9-.9H2.9A.9.9 0 0 0 2 2v5.6c0 .5.4.9.9.9h.6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                />
+              </svg>
+              <svg
+                class="ok-i"
+                width="12"
+                height="12"
+                viewBox="0 0 10 10"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2.2 5.3l1.9 1.9 3.8-4.2"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span class="lab">Copy summary</span>
             </button>
-            <button id="copy-image" type="button" class="btn" disabled>
-              Copy spoiler image
+            <button
+              id="copy-image"
+              class="btn btn-share"
+              type="button"
+              data-label="Copy image"
+              disabled
+            >
+              <svg
+                class="ico"
+                width="13"
+                height="13"
+                viewBox="0 0 14 14"
+                aria-hidden="true"
+              >
+                <rect
+                  x="1.5"
+                  y="2.5"
+                  width="11"
+                  height="9"
+                  rx="1.6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                />
+                <circle cx="5" cy="5.8" r="1.1" fill="currentColor" />
+                <path
+                  d="M2 10.5l3.2-2.8 2.2 1.8 2-1.6 2.6 2.2"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <svg
+                class="ok-i"
+                width="12"
+                height="12"
+                viewBox="0 0 10 10"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2.2 5.3l1.9 1.9 3.8-4.2"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span class="lab">Copy image</span>
             </button>
           </div>
-        </div>
+        </section>
 
-        <footer class="popup-foot">
-          <span id="copy-status" class="toast-msg" role="status"></span>
-          <button id="dashboard" type="button" class="lnk">
+        <footer class="foot">
+          <button id="dashboard" class="link" type="button">
             History &amp; boards
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <path
+                d="M3.5 2h4.5v4.5M8 2L2.5 7.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </button>
+          <button
+            id="stop-ask"
+            class="end"
+            type="button"
+            aria-haspopup="true"
+            hidden
+          >
+            End run
+          </button>
+          <div
+            id="stop-confirm"
+            class="cf"
+            role="group"
+            aria-label="Confirm end run"
+            hidden
+          >
+            <span class="cf-q">End run?</span>
+            <button id="stop" class="cf-btn cf-ok" type="button">Confirm</button>
+            <button id="stop-cancel" class="cf-btn cf-no" type="button">
+              Cancel
+            </button>
+          </div>
+          <span id="run-ended-label" class="ended" hidden>Run saved</span>
         </footer>
+        <span id="copy-status" class="sr" role="status" aria-live="polite"></span>
       </section>
 
-      <!-- In-Popup Settings (Theme, Lineup, Completion, Updates) -->
+      <!-- In-Popup Settings (Lineup, Completion, Updates) -->
       <section
         id="view-settings"
         class="settings-section"
@@ -146,12 +327,22 @@
         hidden
       >
         <div id="popup-settings-root" class="settings-root"></div>
-        <div class="popup-foot">
+        <footer class="foot">
           <span id="settings-status" class="toast-msg" role="status"></span>
-          <button id="dashboard-from-settings" type="button" class="lnk">
-            Open full dashboard
+          <button id="dashboard-from-settings" class="link" type="button">
+            Open dashboard
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <path
+                d="M3.5 2h4.5v4.5M8 2L2.5 7.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </button>
-        </div>
+        </footer>
       </section>
     </main>
     <script src="popup.js"></script>

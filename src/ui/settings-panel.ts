@@ -1,6 +1,6 @@
 import { api } from "../browser/api";
 import { games } from "../games";
-import type { CompletionAction, Settings, UiStyle } from "../types";
+import type { CompletionAction, Settings } from "../types";
 import { errorMessage } from "../utils";
 import { checkForUpdatesNow } from "./update-notice";
 
@@ -20,23 +20,12 @@ export function normalizeSettings(raw?: Settings): Required<Settings> {
     raw?.onComplete === "none"
       ? raw.onComplete
       : "popup";
-  const uiStyle: UiStyle = raw?.uiStyle === "swiss" ? "swiss" : "keycap";
   return {
     order,
     selected,
     random: Boolean(raw?.random),
     onComplete,
-    uiStyle,
   };
-}
-
-export function applyUiStyle(style: UiStyle): void {
-  document.documentElement.dataset.theme = style;
-  try {
-    localStorage.setItem("gauntletUiStyle", style);
-  } catch {
-    /* Ignore storage restrictions. */
-  }
 }
 
 export function mountSettingsPanel(
@@ -55,48 +44,15 @@ export function mountSettingsPanel(
   }
 
   function render(preserveFocusKey?: string): void {
-    applyUiStyle(state.uiStyle);
     const prevScroll =
       root.querySelector<HTMLElement>(".lineup-list")?.scrollTop ?? 0;
     const focusKey =
       preserveFocusKey ??
-      (document.activeElement instanceof HTMLElement
-        ? document.activeElement.dataset.focusKey
-        : undefined);
+      (document.activeElement?.getAttribute?.("data-focus-key") ?? undefined);
 
     root.replaceChildren();
 
-    // 1. Menu Style Switcher (Keycap Deck default vs Swiss Stamp Grid)
-    const themeCard = document.createElement("div");
-    themeCard.className = "setting-card";
-    const themeTitle = document.createElement("h3");
-    themeTitle.textContent = "Menu style";
-    const picker = document.createElement("div");
-    picker.className = "style-picker";
-    for (const [id, title, desc] of [
-      ["keycap", "Keycap Deck", "Dark LCD + 5×2 tactile keys"],
-      ["swiss", "Swiss Stamp Grid", "Crisp light 2×5 stamp cards"],
-    ] as const) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.dataset.focusKey = `style-${id}`;
-      btn.className = `style-opt${state.uiStyle === id ? " active" : ""}`;
-      btn.setAttribute("aria-pressed", String(state.uiStyle === id));
-      const strong = document.createElement("strong");
-      strong.textContent = title;
-      const span = document.createElement("span");
-      span.textContent = desc;
-      btn.append(strong, span);
-      btn.onclick = () => {
-        state = { ...state, uiStyle: id };
-        render(`style-${id}`);
-        void save();
-      };
-      picker.append(btn);
-    }
-    themeCard.append(themeTitle, picker);
-
-    // 2. Daily Lineup
+    // 1. Daily Lineup
     const lineupCard = document.createElement("div");
     lineupCard.className = "setting-card";
     const lineupHeader = document.createElement("div");
@@ -191,7 +147,7 @@ export function mountSettingsPanel(
     shuffleLabel.append(shuffleBox, "Shuffle game order on run start");
     lineupCard.append(lineupHeader, list, shuffleLabel);
 
-    // 3. Completion behavior
+    // 2. Completion behavior
     const finCard = document.createElement("div");
     finCard.className = "setting-card";
     const finTitle = document.createElement("h3");
@@ -221,7 +177,7 @@ export function mountSettingsPanel(
     };
     finCard.append(finTitle, finSelect);
 
-    // 4. GitHub Updates
+    // 3. GitHub Updates
     const updCard = document.createElement("div");
     updCard.className = "setting-card";
     const updRow = document.createElement("div");
@@ -232,7 +188,7 @@ export function mountSettingsPanel(
     const checkBtn = document.createElement("button");
     checkBtn.type = "button";
     checkBtn.dataset.focusKey = "check-updates";
-    checkBtn.className = "btn sm";
+    checkBtn.className = "btn btn-sec sm";
     checkBtn.textContent = "Check for updates";
     checkBtn.onclick = async () => {
       checkBtn.disabled = true;
@@ -253,9 +209,8 @@ export function mountSettingsPanel(
     updRow.append(ver, checkBtn);
     updCard.append(updRow);
 
-    root.append(themeCard, lineupCard, finCard, updCard);
+    root.append(lineupCard, finCard, updCard);
 
-    // Restore scroll position and keyboard focus seamlessly.
     list.scrollTop = prevScroll;
     if (focusKey) {
       const target = root.querySelector<HTMLElement>(

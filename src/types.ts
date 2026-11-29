@@ -105,7 +105,6 @@ export interface CaptureRect {
   href: string;
 }
 export type CompletionAction = "popup" | "dashboard" | "banner" | "none";
-export type UiStyle = "keycap" | "swiss";
 export type Command =
   | { type: "start"; ids: string[]; random: boolean; force?: boolean }
   | { type: "openGame" | "retryCapture"; gameId: string }
@@ -122,5 +121,4 @@ export interface Settings {
   selected: string[];
   random: boolean;
   onComplete?: CompletionAction;
-  uiStyle?: UiStyle;
 }
